@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../shared/widgets/loading_skeleton.dart';
 import '../../../shared/widgets/player_panel_layout.dart';
 import '../../../shared/widgets/thmr_panel.dart';
+import '../../track/track_review_panel.dart';
 import 'queue_strip.dart' show queueStripHeight;
 
 /// 骨架屏沿用加载完成后的播放器尺寸和布局断点。
@@ -64,7 +65,14 @@ class ChannelLoadingSkeleton extends StatelessWidget {
                   Wrap(
                       spacing: 6,
                       runSpacing: 6,
-                      children: [action('收藏'), action('反馈'), action('复制信息')]),
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        action('收藏'),
+                        action('反馈'),
+                        action('详情'),
+                        action('复制信息'),
+                        masked(TrackRatingButtons.placeholder()),
+                      ]),
                 ])),
           ]),
           playback: Container(

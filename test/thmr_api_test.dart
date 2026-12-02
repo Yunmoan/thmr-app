@@ -6,11 +6,50 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:thmr_app/core/api/thmr_api.dart';
 import 'package:thmr_app/core/models/models.dart';
+import 'package:thmr_app/core/models/track_review.dart';
 import 'package:thmr_app/core/state/auth_provider.dart';
 import 'package:thmr_app/core/state/app_providers.dart';
 import 'package:thmr_app/core/state/collection_cache.dart';
 
 void main() {
+  test('review mutations use the track channel and support unsetting a rating',
+      () async {
+    const track = (stationId: 'other', trackId: 'song');
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    final requests = <List<Object?>>[];
+    server.listen((request) async {
+      final body = await utf8.decoder.bind(request).join();
+      requests.add([
+        request.method, request.uri.path, body.isEmpty ? null : jsonDecode(body),
+      ]);
+      expect(request.headers.value(HttpHeaders.authorizationHeader), 'Bearer test');
+      request.response.headers.contentType = ContentType.json;
+      request.response.write(jsonEncode({
+        'likes': 3,
+        'dislikes': 1,
+        'tags': [{'id': 2, 'name': '钢琴', 'category': 'instrument'}],
+      }));
+      await request.response.close();
+    });
+    final api = ThmrApi(baseUrl: 'http://127.0.0.1:${server.port}')
+      ..token = 'test';
+    final review = await api.trackReview(track);
+    expect(review.tags.single.id, '2');
+    await api.setTrackRating(track, TrackRating.dislike);
+    await api.setTrackRating(track, null);
+    await api.setTrackTag(track, '2', enabled: true);
+    await api.setTrackTag(track, '2', enabled: false);
+    const path = '/api/tracks/other/song/review';
+    expect(requests, [
+      ['GET', path, null],
+      ['POST', '$path/rating', {'rating': 'dislike'}],
+      ['POST', '$path/rating', {'rating': null}],
+      ['POST', '$path/tags', {'tagId': '2'}],
+      ['DELETE', '$path/tags/2', null],
+    ]);
+  });
+
   test(
     'library search preserves channel identity, filters and paging',
     () async {

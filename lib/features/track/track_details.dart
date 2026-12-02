@@ -7,6 +7,7 @@ import '../../core/state/channel_provider.dart';
 import '../../core/theme/thmr_motion.dart';
 import '../../core/theme/thmr_theme.dart';
 import '../../shared/widgets/track_cover.dart';
+import 'track_review_panel.dart';
 
 Future<void> showTrackDetails(
   BuildContext context, {
@@ -200,6 +201,12 @@ class _TrackDetailsState extends ConsumerState<_TrackDetails> {
                   ),
               ],
             ),
+            if (!widget.offline &&
+                widget.stationId.isNotEmpty &&
+                track.trackId.isNotEmpty)
+              TrackReviewPanel(
+                track: (stationId: widget.stationId, trackId: track.trackId),
+              ),
           ],
         ),
       ),

@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/radio_api.dart';
+import '../../../core/input/app_commands.dart';
 import '../../../core/models/models.dart';
 import '../../../core/player/playback_controller.dart';
 import '../../../core/player/spectrum.dart'
@@ -24,6 +25,7 @@ import '../../../shared/widgets/focus_outline.dart';
 import '../../../shared/widgets/volume_wheel_control.dart';
 import '../../large_screen/large_screen_button.dart';
 import '../../track/track_details.dart';
+import '../../track/track_review_panel.dart';
 import 'bitrate_row.dart';
 import 'feedback_sheet.dart';
 
@@ -144,6 +146,16 @@ class _NowPlayingPanelState extends ConsumerState<NowPlayingPanel> {
                 ? null
                 : () => showFeedbackSheet(context,
                     track: cur, stationId: widget.status.station.id),
+            ratings: cur == null || cur.trackId.isEmpty
+                ? null
+                : TrackRatingButtons(
+                    track: (
+                      stationId: widget.status.station.id,
+                      trackId: cur.trackId,
+                    ),
+                    onSignIn: () => ref.read(appTabProvider.notifier).state = 3,
+                    compact: true,
+                  ),
           )),
         ],
       ),
@@ -200,6 +212,7 @@ class NowPlayingTrackInfo extends ConsumerWidget {
     this.onFavorite,
     this.onFeedback,
     this.onDetails,
+    this.ratings,
   });
 
   final CurrentTrack? cur;
@@ -207,6 +220,7 @@ class NowPlayingTrackInfo extends ConsumerWidget {
   final VoidCallback? onFavorite;
   final VoidCallback? onFeedback;
   final VoidCallback? onDetails;
+  final Widget? ratings;
 
   Future<void> _copyTrackInfo(BuildContext context) async {
     final track = cur;
@@ -363,6 +377,7 @@ class NowPlayingTrackInfo extends ConsumerWidget {
         Wrap(
           spacing: 6,
           runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Builder(
               builder: (buttonContext) => _TextAction(
@@ -380,6 +395,7 @@ class NowPlayingTrackInfo extends ConsumerWidget {
               label: '复制信息',
               onTap: cur == null ? null : () => _copyTrackInfo(context),
             ),
+            if (ratings != null) ratings!,
           ],
         ),
       ],

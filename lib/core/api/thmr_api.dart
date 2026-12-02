@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 
 import '../config.dart';
 import '../models/models.dart';
+import '../models/track_review.dart';
 import 'radio_api.dart';
 
 /// THMR 业务 API。已登录请求使用从 WebView 验证取得的 Bearer 会话。
@@ -38,13 +39,25 @@ class ThmrApi {
     String path, {
     Map<String, dynamic>? query,
     CancelToken? cancelToken,
+  }) =>
+      _requestJson(path, query: query, cancelToken: cancelToken);
+
+  Future<Map<String, dynamic>> _requestJson(
+    String path, {
+    String method = 'GET',
+    Map<String, dynamic>? query,
+    Object? data,
+    CancelToken? cancelToken,
+    int successCode = 200,
   }) async {
-    final r = await _dio.get<Object?>(
+    final r = await _dio.request<Object?>(
       path,
+      options: Options(method: method),
       queryParameters: query,
+      data: data,
       cancelToken: cancelToken,
     );
-    if (r.statusCode != 200) _throwApiError(r);
+    if (r.statusCode != successCode) _throwApiError(r);
     return (r.data as Map).cast<String, dynamic>();
   }
 
@@ -241,6 +254,83 @@ class ThmrApi {
       stationId: stationId,
       requestedPage: page,
     );
+  }
+
+  static const _adminTagsPath = '/api/admin/track-tags';
+  static const _suggestionsPath = '/api/admin/track-tag-suggestions';
+
+  String _reviewPath(TrackIdentity track) =>
+      '/api/tracks/${Uri.encodeComponent(track.stationId)}'
+      '/${Uri.encodeComponent(track.trackId)}/review';
+
+  Future<TrackReview> trackReview(TrackIdentity track,
+      {CancelToken? cancelToken}) async {
+    final json = await _getJson(_reviewPath(track), cancelToken: cancelToken);
+    return TrackReview.fromJson(json);
+  }
+
+  Future<TrackReview> setTrackRating(TrackIdentity track, TrackRating? rating) async {
+    final json = await _requestJson('${_reviewPath(track)}/rating',
+        method: 'POST', data: {'rating': rating?.name});
+    return TrackReview.fromJson(json);
+  }
+
+  Future<TrackReview> setTrackTag(TrackIdentity track, String tagId,
+      {required bool enabled}) async {
+    final path = '${_reviewPath(track)}/tags';
+    final json = enabled
+        ? await _requestJson(path, method: 'POST', data: {'tagId': tagId})
+        : await _requestJson('$path/${Uri.encodeComponent(tagId)}', method: 'DELETE');
+    return TrackReview.fromJson(json);
+  }
+
+  Future<TrackTagPage<TrackTag>> trackTags({
+    String query = '',
+    TrackTagCategory? category,
+    int page = 1,
+    bool admin = false,
+    CancelToken? cancelToken,
+  }) async {
+    final json = await _getJson(
+      admin ? _adminTagsPath : '/api/track-tags',
+      query: {
+        if (query.isNotEmpty) 'q': query,
+        if (category != null) 'category': category.name,
+        'page': page,
+      },
+      cancelToken: cancelToken,
+    );
+    return TrackTagPage.fromJson(json, 'tags', TrackTag.fromJson);
+  }
+
+  Future<TrackTagSuggestionStatus> suggestTrackTag(
+      TrackIdentity track, TrackTagDraft draft) async {
+    final json = await _requestJson('${_reviewPath(track)}/tag-suggestions',
+        method: 'POST', data: draft.toJson(), successCode: 202);
+    return TrackTagSuggestionStatus.values.byName(json['status'] as String);
+  }
+
+  Future<TrackTag> saveTrackTag(TrackTagDraft draft, {String? tagId}) async {
+    final json = tagId == null
+        ? await _requestJson(_adminTagsPath,
+            method: 'POST', data: draft.toJson(), successCode: 201)
+        : await _requestJson('$_adminTagsPath/${Uri.encodeComponent(tagId)}',
+            method: 'PATCH', data: {...draft.toJson(), 'active': draft.active});
+    return TrackTag.fromJson(json);
+  }
+
+  Future<TrackTagPage<TrackTagSuggestion>> pendingTrackTags(int page,
+      {CancelToken? cancelToken}) async {
+    final json = await _getJson(_suggestionsPath,
+        query: {'page': page}, cancelToken: cancelToken);
+    return TrackTagPage.fromJson(
+        json, 'suggestions', TrackTagSuggestion.fromJson);
+  }
+
+  Future<void> moderateTrackTagSuggestion(String id,
+      {required bool approved}) async {
+    await _requestJson('$_suggestionsPath/${Uri.encodeComponent(id)}',
+        method: 'PATCH', data: {'status': approved ? 'approved' : 'rejected'});
   }
 
   /// 返回是否已请求电台切换下一首。
