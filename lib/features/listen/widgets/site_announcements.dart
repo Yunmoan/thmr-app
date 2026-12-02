@@ -263,8 +263,9 @@ class _SiteAnnouncementPopupState extends ConsumerState<SiteAnnouncementPopup> {
       ThmrMotion.viewVisible;
 
   Future<void> _show(SiteAnnouncement notice) async {
-    if (!mounted || _handling || !_canShow || widget.notice?.id != notice.id)
+    if (!mounted || _handling || !_canShow || widget.notice?.id != notice.id) {
       return;
+    }
     final seen = ref.read(_seenPopupIds);
     if (seen.contains(notice.id)) return;
 
