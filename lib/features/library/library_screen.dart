@@ -499,7 +499,13 @@ class _LibraryTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = Theme.of(context).thmr;
+    final theme = Theme.of(context);
+    final secondary = theme.textTheme.bodySmall?.copyWith(
+      color: theme.thmr.mutedInk,
+    );
+    final credits = [track.artist, track.album]
+        .where((part) => part.isNotEmpty)
+        .join(' · ');
     return ThmrPanel(
       onTap: () => showTrackDetails(
         context,
@@ -522,35 +528,39 @@ class _LibraryTile extends ConsumerWidget {
                   track.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context)
-                      .textTheme
-                      .titleSmall
+                  style: theme.textTheme.titleSmall
                       ?.copyWith(fontWeight: FontWeight.w700),
                 ),
-                Text(
-                  [
-                    track.artist,
-                    track.album,
-                    stationName,
-                  ].where((part) => part.isNotEmpty).join(' · '),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context)
-                      .textTheme
-                      .bodySmall
-                      ?.copyWith(color: tokens.mutedInk),
+                if (credits.isNotEmpty)
+                  Text(
+                    credits,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: secondary,
+                  ),
+                Row(
+                  spacing: 8,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        stationName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: secondary,
+                      ),
+                    ),
+                    if (track.durationSec != null)
+                      Text(
+                        formatDuration(track.durationSec),
+                        style: secondary?.copyWith(
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                  ],
                 ),
               ],
             ),
           ),
-          if (track.durationSec != null)
-            Text(
-              formatDuration(track.durationSec),
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: tokens.mutedInk,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
           IconButton(
             tooltip: '添加到收藏夹',
             icon: const Icon(Icons.bookmark_add_outlined, size: 20),

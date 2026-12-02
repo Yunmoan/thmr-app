@@ -64,7 +64,14 @@ class _TrackDetails extends ConsumerStatefulWidget {
 }
 
 class _TrackDetailsState extends ConsumerState<_TrackDetails> {
+  final _scroll = ScrollController();
   String? _copyStatus;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   Future<void> _copy(String title, List<(String, String)> fields) async {
     try {
@@ -124,15 +131,28 @@ class _TrackDetailsState extends ConsumerState<_TrackDetails> {
                 style: theme.textTheme.titleLarge
                     ?.copyWith(fontWeight: FontWeight.w800)),
           ),
-          for (final (label, value) in fields)
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 12,
+          if (fields.isNotEmpty)
+            Table(
+              columnWidths: const {0: IntrinsicColumnWidth()},
               children: [
-                Text(label,
-                    style: theme.textTheme.bodySmall
-                        ?.copyWith(color: theme.thmr.mutedInk)),
-                Expanded(child: Text(value)),
+                for (final (label, value) in fields)
+                  TableRow(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsetsDirectional.only(
+                            end: 12, top: 3, bottom: 6),
+                        child: Text(
+                          label,
+                          style: theme.textTheme.bodySmall
+                              ?.copyWith(color: theme.thmr.mutedInk),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Text(value),
+                      ),
+                    ],
+                  ),
               ],
             ),
         ],
@@ -141,14 +161,12 @@ class _TrackDetailsState extends ConsumerState<_TrackDetails> {
 
     return SafeArea(
       top: false,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 12,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+            child: Row(
               children: [
                 Expanded(
                   child: Text(widget.heading,
@@ -162,53 +180,73 @@ class _TrackDetailsState extends ConsumerState<_TrackDetails> {
                 ),
               ],
             ),
-            LayoutBuilder(builder: (_, constraints) {
-              if (constraints.maxWidth >= 420) {
-                return Row(
+          ),
+          Flexible(
+            child: Scrollbar(
+              controller: _scroll,
+              child: SingleChildScrollView(
+                controller: _scroll,
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 16,
-                  children: [cover, Expanded(child: information)],
-                );
-              }
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 12,
-                children: [Center(child: cover), information],
-              );
-            }),
-            Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              children: [
-                TextButton.icon(
-                  onPressed: () => _copy(title, fields),
-                  icon: Icon(_copyStatus == '已复制'
-                      ? Icons.check_rounded
-                      : Icons.copy_rounded),
-                  label: Semantics(
-                      liveRegion: _copyStatus != null,
-                      child: Text(_copyStatus ?? '复制信息')),
+                  spacing: 12,
+                  children: [
+                    LayoutBuilder(builder: (_, constraints) {
+                      if (constraints.maxWidth >= 420) {
+                        return Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: 16,
+                          children: [cover, Expanded(child: information)],
+                        );
+                      }
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 12,
+                        children: [Center(child: cover), information],
+                      );
+                    }),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        TextButton.icon(
+                          onPressed: () => _copy(title, fields),
+                          icon: Icon(_copyStatus == '已复制'
+                              ? Icons.check_rounded
+                              : Icons.copy_rounded),
+                          label: Semantics(
+                              liveRegion: _copyStatus != null,
+                              child: Text(_copyStatus ?? '复制信息')),
+                        ),
+                        if (widget.onSearch != null && artist.isNotEmpty)
+                          TextButton(
+                            onPressed: () =>
+                                _search(LibrarySearchField.artist, artist),
+                            child: const Text('搜索艺术家'),
+                          ),
+                        if (widget.onSearch != null && album.isNotEmpty)
+                          TextButton(
+                            onPressed: () =>
+                                _search(LibrarySearchField.album, album),
+                            child: const Text('搜索专辑'),
+                          ),
+                      ],
+                    ),
+                    if (!widget.offline &&
+                        widget.stationId.isNotEmpty &&
+                        track.trackId.isNotEmpty)
+                      TrackReviewPanel(
+                        track: (
+                          stationId: widget.stationId,
+                          trackId: track.trackId
+                        ),
+                      ),
+                  ],
                 ),
-                if (widget.onSearch != null && artist.isNotEmpty)
-                  TextButton(
-                    onPressed: () => _search(LibrarySearchField.artist, artist),
-                    child: const Text('搜索艺术家'),
-                  ),
-                if (widget.onSearch != null && album.isNotEmpty)
-                  TextButton(
-                    onPressed: () => _search(LibrarySearchField.album, album),
-                    child: const Text('搜索专辑'),
-                  ),
-              ],
-            ),
-            if (!widget.offline &&
-                widget.stationId.isNotEmpty &&
-                track.trackId.isNotEmpty)
-              TrackReviewPanel(
-                track: (stationId: widget.stationId, trackId: track.trackId),
               ),
-          ],
-        ),
+            ),
+          ),
+        ],
       ),
     );
   }

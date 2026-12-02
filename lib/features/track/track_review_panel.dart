@@ -212,15 +212,22 @@ class _TrackReviewPanelState extends ConsumerState<TrackReviewPanel> {
                   spacing: 8,
                   children: [
                     for (final tag in review.tags)
-                      InputChip(
-                        label: Text('${tag.name} · ${tag.count}'),
-                        tooltip: tag.category?.label ?? tag.name,
-                        selected: tag.mine,
-                        onDeleted: canEdit && tag.mine
-                            ? () => _setTag(tag, enabled: false)
-                            : null,
-                        deleteButtonTooltipMessage: '移除我添加的标签「${tag.name}」',
-                      ),
+                      if (tag.mine)
+                        InputChip(
+                          label: Text('${tag.name} · ${tag.count}'),
+                          tooltip: tag.category?.label ?? tag.name,
+                          selected: true,
+                          onDeleted: canEdit
+                              ? () => _setTag(tag, enabled: false)
+                              : null,
+                          deleteButtonTooltipMessage: '移除我添加的标签「${tag.name}」',
+                        )
+                      else
+                        Tooltip(
+                          message: tag.category?.label ?? tag.name,
+                          child:
+                              Chip(label: Text('${tag.name} · ${tag.count}')),
+                        ),
                   ],
                 ),
               if (auth.signedIn)

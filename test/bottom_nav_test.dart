@@ -201,12 +201,17 @@ void main() {
     await tester.enterText(find.byType(TextField), '上海');
     await tester.tap(find.byTooltip('搜索曲库'));
     await tester.pumpAndSettle();
+    expect(find.text('other').hitTestable(), findsOneWidget);
 
     await tester.tap(find.text('搜索结果'));
     await tester.pumpAndSettle();
     expect(find.text('曲目信息'), findsOneWidget);
     expect(find.text('原声专辑'), findsOneWidget);
-    expect(find.text('other'), findsOneWidget);
+    expect(
+      find.descendant(
+          of: find.byType(BottomSheet), matching: find.text('other')),
+      findsOneWidget,
+    );
     expect(api.addedTo, isNull);
 
     await tester.tap(find.text('搜索专辑'));
