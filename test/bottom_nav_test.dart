@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -47,43 +48,77 @@ class _RadioApi extends RadioApi {
 
 class _LibraryApi extends ThmrApi {
   int searches = 0;
-  final result = Completer<List<LibraryTrack>>();
+  final result = Completer<LibrarySearchPage>();
   String? addedTo;
+  String? addedStation;
   final writeFinished = Completer<void>();
-  final track = LibraryTrack.fromJson({'trackId': 'track', 'title': '搜索结果'});
+  final track = LibraryTrack.fromJson({
+    'trackId': 'track',
+    'title': '搜索结果',
+    'stationId': 'other',
+  });
+
+  void finishSearch() => result.complete(
+        LibrarySearchPage(
+          tracks: [track],
+          page: 1,
+          totalPages: 1,
+          filteredCount: 1,
+        ),
+      );
+
   @override
   Future<ThmrUser> me() async =>
       ThmrUser.fromJson({'id': 'listener', 'username': 'listener'});
   @override
-  Future<List<LibraryTrack>> searchTracks(
-      {required String stationId,
-      required String q,
-      int page = 1,
-      int pageSize = 50,
-      String sort = 'title'}) {
+  Future<LibrarySearchPage> searchTracks({
+    required String stationId,
+    required String q,
+    LibrarySearchField field = LibrarySearchField.all,
+    int page = 1,
+    int pageSize = 50,
+    String? sort,
+    bool includeBoundStations = false,
+    CancelToken? cancelToken,
+  }) {
+    expect(includeBoundStations, isTrue);
     searches++;
     return result.future;
   }
 
   @override
   Future<List<Collection>> collections() async => List.generate(
-      15,
-      (i) => Collection.fromJson(
-          {'id': '$i', 'name': '歌单 $i', 'itemCount': addedTo == '$i' ? 1 : 0}));
-  @override
-  Future<(Collection, List<CollectionItem>)> collectionDetail(String cid,
-          {String sort = 'position', String order = 'asc'}) async =>
-      (
-        (await collections()).firstWhere((folder) => folder.id == cid),
-        <CollectionItem>[]
+        15,
+        (i) => Collection.fromJson({
+          'id': '$i',
+          'name': '歌单 $i',
+          'itemCount': addedTo == '$i' ? 1 : 0,
+        }),
       );
   @override
-  Future<CollectionItem> addToCollection(String cid,
-      {required String stationId, required String trackId}) async {
+  Future<(Collection, List<CollectionItem>)> collectionDetail(
+    String cid, {
+    String sort = 'position',
+    String order = 'asc',
+  }) async =>
+      (
+        (await collections()).firstWhere((folder) => folder.id == cid),
+        <CollectionItem>[],
+      );
+  @override
+  Future<CollectionItem> addToCollection(
+    String cid, {
+    required String stationId,
+    required String trackId,
+  }) async {
     await writeFinished.future;
     addedTo = cid;
-    return CollectionItem.fromJson(
-        {'id': 'item', 'trackId': trackId, 'stationId': stationId});
+    addedStation = stationId;
+    return CollectionItem.fromJson({
+      'id': 'item',
+      'trackId': trackId,
+      'stationId': stationId,
+    });
   }
 }
 
@@ -140,7 +175,7 @@ void main() {
     await tester.pump();
     expect(find.byType(NavigationRail), findsOneWidget);
     expect(find.text('上海'), findsOneWidget);
-    api.result.complete([api.track]);
+    api.finishSearch();
     await tester.pumpAndSettle();
     expect(find.text('搜索结果'), findsOneWidget);
     await tester.binding.setSurfaceSize(const Size(600, 800));
@@ -158,7 +193,7 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(390, 720));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final api = _LibraryApi();
-    api.result.complete([api.track]);
+    api.finishSearch();
     await mount(tester, library: api);
     final container =
         ProviderScope.containerOf(tester.element(find.byType(HomeShell)));
@@ -188,6 +223,7 @@ void main() {
     api.writeFinished.complete();
     await tester.pumpAndSettle();
     expect(api.addedTo, '14');
+    expect(api.addedStation, 'other');
     expect(
         (await container.read(collectionsProvider.future))
             .collections

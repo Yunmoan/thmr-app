@@ -429,6 +429,7 @@ class FavoritesStatus {
 }
 
 class LibraryTrack {
+  final String stationId;
   final String trackId;
   final String title;
   final String artist;
@@ -438,6 +439,7 @@ class LibraryTrack {
   final String coverUrl; // 代理返回绝对 URL
 
   const LibraryTrack({
+    this.stationId = '',
     required this.trackId,
     required this.title,
     required this.artist,
@@ -447,7 +449,12 @@ class LibraryTrack {
     required this.coverUrl,
   });
 
-  factory LibraryTrack.fromJson(Map<String, dynamic> j) => LibraryTrack(
+  factory LibraryTrack.fromJson(
+    Map<String, dynamic> j, {
+    String fallbackStationId = '',
+  }) =>
+      LibraryTrack(
+        stationId: _libraryStationId(j['stationId'], fallbackStationId),
         trackId: (j['trackId'] ?? '').toString(),
         title: (j['title'] ?? '') as String,
         artist: (j['artist'] ?? '') as String,
@@ -455,8 +462,65 @@ class LibraryTrack {
         relativePath: (j['relativePath'] ?? '') as String,
         durationSec: (j['durationSec'] as num?)?.toInt(),
         coverUrl: absolutizeCover(
-            (j['coverUrl'] ?? '') as String, appConfig.radioBaseUrl),
+          (j['coverUrl'] ?? '') as String,
+          appConfig.radioBaseUrl,
+        ),
       );
+}
+
+String _libraryStationId(Object? value, String fallback) =>
+    value is String && RadioChannel.isValidId(value) ? value : fallback;
+
+enum LibrarySearchField {
+  all('全部字段'),
+  artist('艺术家'),
+  album('专辑');
+
+  const LibrarySearchField(this.label);
+
+  final String label;
+}
+
+class LibrarySearchPage {
+  const LibrarySearchPage({
+    required this.tracks,
+    required this.page,
+    required this.totalPages,
+    required this.filteredCount,
+  });
+
+  final List<LibraryTrack> tracks;
+  final int page;
+  final int totalPages;
+  final int filteredCount;
+
+  bool get hasMore => page < totalPages;
+
+  factory LibrarySearchPage.fromJson(
+    Map<String, dynamic> json, {
+    required String stationId,
+    required int requestedPage,
+  }) {
+    final source = _libraryStationId(json['stationId'], stationId);
+    final rawTracks = json['tracks'];
+    if (rawTracks is! List) {
+      throw const FormatException('曲库响应缺少搜索结果');
+    }
+    final tracks = [
+      for (final raw in rawTracks)
+        LibraryTrack.fromJson(
+          raw as Map<String, dynamic>,
+          fallbackStationId: source,
+        ),
+    ];
+    final page = (json['page'] as num?)?.toInt() ?? requestedPage;
+    return LibrarySearchPage(
+      tracks: tracks,
+      page: page,
+      totalPages: (json['totalPages'] as num?)?.toInt() ?? page,
+      filteredCount: (json['filteredCount'] as num?)?.toInt() ?? tracks.length,
+    );
+  }
 }
 
 class VoteRound {

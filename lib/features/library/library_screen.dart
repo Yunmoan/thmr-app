@@ -1,7 +1,10 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+
 import '../../core/theme/thmr_motion.dart';
 
 import '../../shared/widgets/loading_skeleton.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/widgets/focus_outline.dart';
@@ -14,13 +17,13 @@ import '../../core/platform/mobile_presentation.dart';
 import '../../core/state/auth_provider.dart';
 import '../../core/state/app_providers.dart';
 import '../../core/state/channel_provider.dart';
-import '../../core/theme/thmr_colors.dart';
 import '../../core/theme/thmr_theme.dart';
 import '../../shared/widgets/thmr_panel.dart';
 import '../../shared/widgets/track_cover.dart';
 import '../../shared/widgets/network_notice.dart';
 
 const _sortOptions = <(String, String)>[
+  ('relevance', '按相关性'),
   ('title', '按曲名'),
   ('artist', '按艺术家'),
   ('path', '按路径'),
@@ -38,60 +41,93 @@ class LibraryScreen extends ConsumerStatefulWidget {
 
 class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   final _controller = TextEditingController();
-  String _sort = 'title';
-  List<LibraryTrack>? _results;
+  final _tracks = <(String, String), LibraryTrack>{};
+  String _sort = 'relevance';
+  LibrarySearchField _field = LibrarySearchField.all;
+  bool _includeBoundStations = true;
+  String? _submittedQuery;
+  LibrarySearchPage? _result;
   Object? _error;
-  bool _loading = false;
-  int _searchRevision = 0;
+  CancelToken? _request;
 
   @override
   void dispose() {
+    _request?.cancel();
     _controller.dispose();
     super.dispose();
   }
 
-  Future<void> _search() async {
-    final auth = ref.read(authProvider);
-    if (!auth.signedIn) return;
-    final stationId = ref.read(activeStationIdProvider);
-    final revision = ++_searchRevision;
+  void _resetSearch() {
+    _request?.cancel();
     setState(() {
-      _loading = true;
+      _request = null;
+      _submittedQuery = null;
+      _result = null;
+      _tracks.clear();
       _error = null;
+    });
+  }
+
+  void _submitSearch() {
+    ref.read(librarySearchFocusProvider).unfocus();
+    _search(_controller.text.trim());
+  }
+
+  void _refreshSearch() {
+    final query = _submittedQuery;
+    if (query != null) _search(query);
+  }
+
+  Future<void> _search(String query, {int page = 1}) async {
+    if (!ref.read(authProvider).signedIn) return;
+    final stationId = ref.read(activeStationIdProvider);
+    _request?.cancel();
+    final request = CancelToken();
+    setState(() {
+      _request = request;
+      _error = null;
+      if (page == 1) {
+        _submittedQuery = query;
+        _result = null;
+        _tracks.clear();
+      }
     });
     try {
       final api = ref.read(authProvider.notifier).api;
-      final tracks = await api.searchTracks(
+      final result = await api.searchTracks(
         stationId: stationId,
-        q: _controller.text.trim(),
-        sort: _sort,
-        pageSize: 100,
+        q: query,
+        field: _field,
+        sort: query.isEmpty && _sort == 'relevance' ? 'title' : _sort,
+        includeBoundStations: _includeBoundStations,
+        page: page,
+        cancelToken: request,
       );
-      if (!mounted || revision != _searchRevision) return;
-      setState(() => _results = tracks);
+      if (!mounted || _request != request) return;
+      setState(() {
+        _result = result;
+        for (final track in result.tracks) {
+          final source = track.stationId.isEmpty ? stationId : track.stationId;
+          _tracks[(source, track.trackId)] = track;
+        }
+      });
     } catch (e) {
-      if (!mounted || revision != _searchRevision) return;
+      if (!mounted || _request != request) return;
       setState(() => _error = e);
     } finally {
-      if (mounted && revision == _searchRevision) {
-        setState(() => _loading = false);
+      if (mounted && _request == request) {
+        setState(() => _request = null);
       }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final stationId = ref.watch(activeStationIdProvider);
-    ref.listen(activeStationIdProvider, (_, __) {
-      if (_results == null && _error == null && !_loading) return;
-      _searchRevision++;
-      setState(() {
-        _results = null;
-        _error = null;
-        _loading = false;
-      });
-      _search();
-    });
+    ref.listen(activeStationIdProvider, (_, __) => _refreshSearch());
+    ref.listen(
+      authProvider.select((auth) => auth.user?.id),
+      (_, __) => _resetSearch(),
+    );
     final auth = ref.watch(authProvider);
     final theme = Theme.of(context);
     final tokens = theme.thmr;
@@ -99,7 +135,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final isDark = theme.brightness == Brightness.dark;
     // 与和风磨砂卡片保持同一材质层级，避免浅色纯白过硬或深色过淡。
     final controlBg = tokens.panelBg.withValues(alpha: isDark ? 0.78 : 0.86);
-    final sortActive = _sort != 'title';
+    final sortActive = _sort != 'relevance';
     const controlRadius = 12.0;
 
     final sortButton = ThmrMenuButton<String>(
@@ -107,7 +143,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       tooltip: '排序',
       onSelected: (v) {
         setState(() => _sort = v);
-        _search();
+        _refreshSearch();
       },
       itemBuilder: (_) => [
         for (final (v, label) in _sortOptions)
@@ -133,8 +169,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           color: sortActive ? tokens.accentSoft : controlBg,
           borderRadius: BorderRadius.circular(controlRadius),
           border: Border.all(
-            color:
-                sortActive ? accent.withValues(alpha: 0.48) : tokens.panelBorder,
+            color: sortActive
+                ? accent.withValues(alpha: 0.48)
+                : tokens.panelBorder,
           ),
         ),
         child: Center(
@@ -153,11 +190,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('THMR 音乐数据库',
-                style: theme.textTheme.headlineSmall
-                    ?.copyWith(fontWeight: FontWeight.w800)),
+            Text(
+              'THMR 音乐数据库',
+              style: theme.textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+            ),
             const SizedBox(height: 12),
-            // 搜索行：左侧柔和圆角搜索框，右侧独立同规格排序按钮。
             Row(
               children: [
                 Expanded(
@@ -175,11 +214,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                           controller: _controller,
                           textInputAction: TextInputAction.search,
                           textAlignVertical: TextAlignVertical.center,
-                          onSubmitted: (_) => _search(),
+                          onSubmitted: (_) => _submitSearch(),
                           onTapOutside: (_) =>
                               FocusManager.instance.primaryFocus?.unfocus(),
-                          style: theme.textTheme.bodyMedium
-                              ?.copyWith(height: 1.25),
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            height: 1.25,
+                          ),
                           decoration: InputDecoration(
                             isDense: true,
                             fillColor: controlBg,
@@ -188,9 +228,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                               horizontal: 14,
                               vertical: 10,
                             ),
-                            prefixIcon: Icon(
-                              Icons.search_rounded,
-                              size: 20,
+                            prefixIcon: IconButton(
+                              tooltip: '搜索曲库',
+                              onPressed: auth.signedIn ? _submitSearch : null,
+                              icon: const Icon(Icons.search_rounded, size: 20),
                               color: tokens.mutedInk,
                             ),
                             prefixIconConstraints: const BoxConstraints(
@@ -209,21 +250,30 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                                     icon: Icon(
                                       Icons.cancel_rounded,
                                       size: 18,
-                                      color: tokens.mutedInk
-                                          .withValues(alpha: 0.78),
+                                      color: tokens.mutedInk.withValues(
+                                        alpha: 0.78,
+                                      ),
                                     ),
-                                    onPressed: () => _controller.clear(),
+                                    onPressed: () {
+                                      _controller.clear();
+                                      _resetSearch();
+                                    },
                                   ),
                             suffixIconConstraints: const BoxConstraints(
                               minWidth: 40,
                               minHeight: 44,
                             ),
-                            hintText: '搜索曲名 / 艺术家 / 专辑…',
+                            hintText: switch (_field) {
+                              LibrarySearchField.all => '搜索曲名 / 艺术家 / 专辑…',
+                              LibrarySearchField.artist => '搜索艺术家…',
+                              LibrarySearchField.album => '搜索专辑…',
+                            },
                             border: border,
                             enabledBorder: border,
                             focusedBorder: OutlineInputBorder(
-                              borderRadius:
-                                  BorderRadius.circular(controlRadius),
+                              borderRadius: BorderRadius.circular(
+                                controlRadius,
+                              ),
                               borderSide: BorderSide(
                                 color: accent.withValues(alpha: 0.72),
                                 width: 1.4,
@@ -243,76 +293,194 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               ],
             ),
             const SizedBox(height: 12),
-            if (!auth.signedIn)
+            if (auth.signedIn) ...[
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  ThmrMenuButton<LibrarySearchField>(
+                    initialValue: _field,
+                    tooltip: '搜索字段',
+                    onSelected: (field) {
+                      setState(() => _field = field);
+                      _refreshSearch();
+                    },
+                    itemBuilder: (_) => [
+                      for (final field in LibrarySearchField.values)
+                        PopupMenuItem(
+                          value: field,
+                          child: AncestorFocusOutline(child: Text(field.label)),
+                        ),
+                    ],
+                    child: _SearchFilterLabel(_field.label),
+                  ),
+                  ThmrMenuButton<bool>(
+                    initialValue: _includeBoundStations,
+                    tooltip: '搜索频道范围',
+                    onSelected: (includeBoundStations) {
+                      setState(
+                        () => _includeBoundStations = includeBoundStations,
+                      );
+                      _refreshSearch();
+                    },
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(
+                        value: true,
+                        child: AncestorFocusOutline(child: Text('全部可用频道')),
+                      ),
+                      PopupMenuItem(
+                        value: false,
+                        child: AncestorFocusOutline(child: Text('当前频道')),
+                      ),
+                    ],
+                    child: _SearchFilterLabel(
+                      _includeBoundStations ? '全部可用频道' : '当前频道',
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Expanded(child: _buildBody(context)),
+            ] else if (auth.initialized)
               Expanded(
-                child: _NotSignedIn(onSignInHint: () {}),
+                child: _NotSignedIn(
+                  onSignInHint: () =>
+                      ref.read(appTabProvider.notifier).state = 3,
+                ),
               )
             else
-              Expanded(
-                child: _buildBody(context, tokens, stationId),
-              ),
+              const Expanded(child: TrackListSkeleton()),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildBody(BuildContext context, ThmrTokens tokens, String stationId) {
-    if (_loading) {
-      return const TrackListSkeleton();
-    }
-    if (_error != null) {
-      return NetworkIssueView(
-        onRetry: _search,
-        networkFailure: isNetworkFailure(_error!),
-        message: isNetworkFailure(_error!) ? '曲库搜索需要联网。请检查网络连接后重试。' : null,
-      );
-    }
-    final results = _results;
-    if (results == null) {
+  Widget _buildBody(BuildContext context) {
+    final theme = Theme.of(context);
+    final secondary = theme.textTheme.bodySmall?.copyWith(
+      color: theme.thmr.mutedInk,
+    );
+    final result = _result;
+    final error = _error;
+    final loading = _request != null;
+    if (result == null) {
+      if (loading) return const TrackListSkeleton();
+      if (error != null) {
+        if (error is ApiException && error.statusCode == 401) {
+          return _NotSignedIn(
+            message: '登录已过期，请重新登录后搜索',
+            onSignInHint: () => ref.read(appTabProvider.notifier).state = 3,
+          );
+        }
+        final offline = isNetworkFailure(error);
+        return NetworkIssueView(
+          onRetry: _refreshSearch,
+          networkFailure: offline,
+          message: offline ? '曲库搜索需要联网。请检查网络连接后重试。' : '暂时无法搜索曲库，请稍后重试。',
+        );
+      }
       return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Opacity(
-              opacity: 0.5,
-              child: Image.asset('assets/brand/logo.png', width: 88),
-            ),
-            const SizedBox(height: 14),
-            Text('输入关键词,探索幻想乡的曲库',
-                style: Theme.of(context)
-                    .textTheme
-                    .bodyMedium
-                    ?.copyWith(color: tokens.mutedInk)),
-          ],
+        child: TextButton.icon(
+          onPressed: () => _search(''),
+          icon: const Icon(Icons.library_music_outlined),
+          label: const Text('浏览全部曲目'),
         ),
       );
     }
-    if (results.isEmpty) {
-      return Center(
-        child: Text('没有找到相关曲目',
-            style: Theme.of(context)
-                .textTheme
-                .bodyMedium
-                ?.copyWith(color: tokens.mutedInk)),
-      );
+    if (_tracks.isEmpty) {
+      return Center(child: Text('没有找到相关曲目', style: secondary));
     }
-    return ListView.separated(
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: const EdgeInsets.only(bottom: 16),
-      itemCount: results.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 8),
-      itemBuilder: (context, i) =>
-          _LibraryTile(track: results[i], stationId: stationId),
+    final channels = ref.watch(channelCatalogProvider).valueOrNull ?? [];
+    final names = {for (final channel in channels) channel.id: channel.name};
+    final tracks = _tracks.entries.toList(growable: false);
+    void loadMore() => _search(_submittedQuery!, page: result.page + 1);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          liveRegion: true,
+          child: Text(
+            '已显示 ${tracks.length} / ${result.filteredCount} 首',
+            style: secondary,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Expanded(
+          child: ListView.separated(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: const EdgeInsets.only(bottom: 16),
+            itemCount: tracks.length + (result.hasMore ? 1 : 0),
+            separatorBuilder: (_, __) => const SizedBox(height: 8),
+            itemBuilder: (context, i) {
+              if (i == tracks.length) {
+                return Center(
+                  child: TextButton(
+                    onPressed: loading ? null : loadMore,
+                    child: Text(
+                      loading
+                          ? '正在加载…'
+                          : error != null
+                              ? '加载失败，重试下一页'
+                              : '加载更多',
+                    ),
+                  ),
+                );
+              }
+              final MapEntry(key: key, value: track) = tracks[i];
+              final stationId = key.$1;
+              return _LibraryTile(
+                key: ValueKey(key),
+                track: track,
+                stationId: stationId,
+                stationName: names[stationId] ?? stationId,
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SearchFilterLabel extends StatelessWidget {
+  const _SearchFilterLabel(this.label);
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: theme.thmr.panelSoft,
+        border: Border.all(color: theme.thmr.panelBorder),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(label, style: theme.textTheme.labelMedium),
+          const Icon(Icons.expand_more_rounded, size: 16),
+        ],
+      ),
     );
   }
 }
 
 class _LibraryTile extends ConsumerWidget {
-  const _LibraryTile({required this.track, required this.stationId});
+  const _LibraryTile({
+    super.key,
+    required this.track,
+    required this.stationId,
+    required this.stationName,
+  });
 
   final LibraryTrack track;
   final String stationId;
+  final String stationName;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -328,15 +496,21 @@ class _LibraryTile extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(track.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context)
-                        .textTheme
-                        .titleSmall
-                        ?.copyWith(fontWeight: FontWeight.w700)),
                 Text(
-                  '${track.artist}${track.album.isEmpty ? '' : ' · ${track.album}'}',
+                  track.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleSmall
+                      ?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                Text(
+                  [
+                    track.artist,
+                    track.album,
+                    stationName,
+                  ].where((part) => part.isNotEmpty).join(' · '),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context)
@@ -489,9 +663,13 @@ class _AddToCollectionSheetState extends ConsumerState<_AddToCollectionSheet> {
 }
 
 class _NotSignedIn extends StatelessWidget {
-  const _NotSignedIn({required this.onSignInHint});
+  const _NotSignedIn({
+    required this.onSignInHint,
+    this.message = '曲库搜索需要登录后使用',
+  });
 
   final VoidCallback onSignInHint;
+  final String message;
 
   @override
   Widget build(BuildContext context) {
@@ -502,11 +680,15 @@ class _NotSignedIn extends StatelessWidget {
         children: [
           Icon(Icons.lock_outline_rounded, size: 40, color: tokens.mutedInk),
           const SizedBox(height: 12),
-          Text('曲库搜索需要登录后使用',
-              style: Theme.of(context)
-                  .textTheme
-                  .bodyMedium
-                  ?.copyWith(color: tokens.mutedInk)),
+          Text(
+            message,
+            style: Theme.of(context)
+                .textTheme
+                .bodyMedium
+                ?.copyWith(color: tokens.mutedInk),
+          ),
+          const SizedBox(height: 8),
+          TextButton(onPressed: onSignInHint, child: const Text('前往「我的」')),
         ],
       ),
     );

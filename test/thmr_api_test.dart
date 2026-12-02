@@ -11,6 +11,56 @@ import 'package:thmr_app/core/state/app_providers.dart';
 import 'package:thmr_app/core/state/collection_cache.dart';
 
 void main() {
+  test(
+    'library search preserves channel identity, filters and paging',
+    () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      server.listen((request) async {
+        expect(request.uri.path, '/api/tracks/search');
+        expect(request.uri.queryParameters, {
+          'stationId': 'touhou',
+          'q': '幻想郷',
+          'field': 'album',
+          'page': '2',
+          'pageSize': '50',
+          'sort': 'relevance',
+          'includeBoundStations': 'true',
+        });
+        request.response.headers.contentType = ContentType.json;
+        request.response.write(
+          jsonEncode({
+            'stationId': 'touhou',
+            'page': 2,
+            'totalPages': 3,
+            'filteredCount': 103,
+            'tracks': [
+              {'trackId': 'shared', 'stationId': 'other'},
+              {'trackId': 'shared'},
+            ],
+          }),
+        );
+        await request.response.close();
+      });
+      final api = ThmrApi(baseUrl: 'http://127.0.0.1:${server.port}');
+      final result = await api.searchTracks(
+        stationId: 'touhou',
+        q: '幻想郷',
+        field: LibrarySearchField.album,
+        sort: 'relevance',
+        includeBoundStations: true,
+        page: 2,
+      );
+      expect(result.tracks.map((track) => track.stationId), [
+        'other',
+        'touhou',
+      ]);
+      expect(result.page, 2);
+      expect(result.filteredCount, 103);
+      expect(result.hasMore, isTrue);
+    },
+  );
+
   test('only a valid empty catalog prunes the saved list and details',
       () async {
     final folder = {'id': 'one', 'name': '收藏'};

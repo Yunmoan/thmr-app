@@ -34,9 +34,16 @@ class ThmrApi {
     throw ApiException(r.statusCode ?? 0, msg);
   }
 
-  Future<Map<String, dynamic>> _getJson(String path,
-      {Map<String, dynamic>? query}) async {
-    final r = await _dio.get<Object?>(path, queryParameters: query);
+  Future<Map<String, dynamic>> _getJson(
+    String path, {
+    Map<String, dynamic>? query,
+    CancelToken? cancelToken,
+  }) async {
+    final r = await _dio.get<Object?>(
+      path,
+      queryParameters: query,
+      cancelToken: cancelToken,
+    );
     if (r.statusCode != 200) _throwApiError(r);
     return (r.data as Map).cast<String, dynamic>();
   }
@@ -206,23 +213,34 @@ class ThmrApi {
     if (r.statusCode != 200) _throwApiError(r);
   }
 
-  Future<List<LibraryTrack>> searchTracks({
+  Future<LibrarySearchPage> searchTracks({
     required String stationId,
     required String q,
+    LibrarySearchField field = LibrarySearchField.all,
     int page = 1,
     int pageSize = 50,
-    String sort = 'title',
+    String? sort,
+    bool includeBoundStations = false,
+    CancelToken? cancelToken,
   }) async {
-    final j = await _getJson('/api/tracks/search', query: {
-      'stationId': stationId,
-      if (q.isNotEmpty) 'q': q,
-      'page': page,
-      'pageSize': pageSize,
-      'sort': sort,
-    });
-    return ((j['tracks'] as List?) ?? const [])
-        .map((e) => LibraryTrack.fromJson(e))
-        .toList();
+    final j = await _getJson(
+      '/api/tracks/search',
+      query: {
+        'stationId': stationId,
+        if (q.isNotEmpty) 'q': q,
+        'field': field.name,
+        'page': page,
+        'pageSize': pageSize,
+        if (sort != null) 'sort': sort,
+        if (includeBoundStations) 'includeBoundStations': 'true',
+      },
+      cancelToken: cancelToken,
+    );
+    return LibrarySearchPage.fromJson(
+      j,
+      stationId: stationId,
+      requestedPage: page,
+    );
   }
 
   /// 返回是否已请求电台切换下一首。
