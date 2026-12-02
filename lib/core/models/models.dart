@@ -43,6 +43,7 @@ class TrackRef {
   final String trackId;
   final String title;
   final String artist;
+  final String album;
   final String coverUrl; // RadioApi 会先解析相对封面路径。
 
   const TrackRef({
@@ -50,12 +51,14 @@ class TrackRef {
     required this.title,
     required this.artist,
     required this.coverUrl,
+    this.album = '',
   });
 
   factory TrackRef.fromJson(Map<String, dynamic> j) => TrackRef(
         trackId: (j['trackId'] ?? '').toString(),
         title: (j['title'] ?? '') as String,
         artist: (j['artist'] ?? '') as String,
+        album: (j['album'] ?? '') as String,
         coverUrl: absolutizeCover(
             (j['coverUrl'] ?? '') as String, appConfig.radioBaseUrl),
       );
@@ -90,6 +93,7 @@ class CurrentTrack extends TrackRef {
     required super.title,
     required super.artist,
     required super.coverUrl,
+    super.album,
     required this.startedAtMs,
     required this.expectedEndMs,
     required this.positionSec,
@@ -100,6 +104,7 @@ class CurrentTrack extends TrackRef {
         trackId: (j['trackId'] ?? '').toString(),
         title: (j['title'] ?? '') as String,
         artist: (j['artist'] ?? '') as String,
+        album: (j['album'] ?? '') as String,
         coverUrl: absolutizeCover(
             (j['coverUrl'] ?? '') as String, appConfig.radioBaseUrl),
         startedAtMs: (j['startedAtMs'] as num?)?.toInt() ?? 0,
@@ -119,6 +124,7 @@ class QueueEntry extends TrackRef {
     required super.title,
     required super.artist,
     required super.coverUrl,
+    super.album,
     required this.plannedStartMs,
     required this.plannedEndMs,
     required this.durationSec,
@@ -128,6 +134,7 @@ class QueueEntry extends TrackRef {
         trackId: (j['trackId'] ?? '').toString(),
         title: (j['title'] ?? '') as String,
         artist: (j['artist'] ?? '') as String,
+        album: (j['album'] ?? '') as String,
         coverUrl: absolutizeCover(
             (j['coverUrl'] ?? '') as String, appConfig.radioBaseUrl),
         plannedStartMs: (j['plannedStartMs'] as num?)?.toInt() ?? 0,
@@ -339,29 +346,24 @@ class Collection {
       );
 }
 
-class CollectionItem {
+class CollectionItem extends TrackRef {
   final String id;
   final String stationId;
-  final String trackId;
   final int position;
-  final String title;
-  final String artist;
-  final String album;
   final int? durationSec;
-  final String coverUrl; // 账号后端为绝对 URL
   final String? addedAt;
   final int? playedAtMs;
 
   const CollectionItem({
     required this.id,
     required this.stationId,
-    required this.trackId,
+    required super.trackId,
     required this.position,
-    required this.title,
-    required this.artist,
-    required this.album,
+    required super.title,
+    required super.artist,
+    required super.album,
     required this.durationSec,
-    required this.coverUrl,
+    required super.coverUrl,
     required this.addedAt,
     this.playedAtMs,
   });
@@ -428,25 +430,20 @@ class FavoritesStatus {
       );
 }
 
-class LibraryTrack {
+class LibraryTrack extends TrackRef {
   final String stationId;
-  final String trackId;
-  final String title;
-  final String artist;
-  final String album;
   final String relativePath;
   final int? durationSec;
-  final String coverUrl; // 代理返回绝对 URL
 
   const LibraryTrack({
     this.stationId = '',
-    required this.trackId,
-    required this.title,
-    required this.artist,
-    required this.album,
+    required super.trackId,
+    required super.title,
+    required super.artist,
+    required super.album,
     required this.relativePath,
     required this.durationSec,
-    required this.coverUrl,
+    required super.coverUrl,
   });
 
   factory LibraryTrack.fromJson(

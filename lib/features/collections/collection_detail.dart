@@ -23,6 +23,7 @@ import '../../shared/widgets/thmr_menu.dart';
 import '../../shared/widgets/track_cover.dart';
 import '../../shared/widgets/network_notice.dart';
 import '../listen/widgets/feedback_sheet.dart';
+import '../track/track_details.dart';
 
 /// 收藏夹详情:条目列表 + 排序 + 分享开关 + 导出。
 class CollectionDetailScreen extends ConsumerStatefulWidget {
@@ -157,13 +158,6 @@ class _CollectionDetailScreenState
     }
   }
 
-  TrackRef _trackRef(CollectionItem item) => TrackRef(
-        trackId: item.trackId,
-        title: item.title,
-        artist: item.artist,
-        coverUrl: item.coverUrl,
-      );
-
   String _copyableTrackInfo(CollectionItem item) {
     return trackSearchText(
       title: item.title,
@@ -184,7 +178,7 @@ class _CollectionDetailScreenState
   void _showFeedback(CollectionItem item) {
     showFeedbackSheet(
       context,
-      track: _trackRef(item),
+      track: item,
       stationId: item.stationId,
     );
   }
@@ -373,6 +367,13 @@ class _CollectionDetailScreenState
       itemBuilder: (context, i) {
         final it = items[i];
         return ThmrPanel(
+          onTap: () => showTrackDetails(
+            context,
+            track: it,
+            stationId: it.stationId,
+            durationSec: it.durationSec,
+            offline: _offline,
+          ),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           child: Row(
             children: [

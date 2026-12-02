@@ -48,6 +48,7 @@ class _RadioApi extends RadioApi {
 
 class _LibraryApi extends ThmrApi {
   int searches = 0;
+  (String, LibrarySearchField)? lastQuery;
   final result = Completer<LibrarySearchPage>();
   String? addedTo;
   String? addedStation;
@@ -56,6 +57,8 @@ class _LibraryApi extends ThmrApi {
     'trackId': 'track',
     'title': '搜索结果',
     'stationId': 'other',
+    'artist': '音乐人',
+    'album': '原声专辑',
   });
 
   void finishSearch() => result.complete(
@@ -82,6 +85,7 @@ class _LibraryApi extends ThmrApi {
     CancelToken? cancelToken,
   }) {
     expect(includeBoundStations, isTrue);
+    lastQuery = (q, field);
     searches++;
     return result.future;
   }
@@ -184,6 +188,33 @@ void main() {
     expect(find.text('上海'), findsOneWidget);
     expect(find.text('搜索结果'), findsOneWidget);
     expect(api.searches, 1);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+      'library track details can search the album without favoriting',
+      (tester) async {
+    final api = _LibraryApi()..finishSearch();
+    await mount(tester, library: api);
+    await tester.tap(find.byKey(const ValueKey('bottom-nav-item-1')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '上海');
+    await tester.tap(find.byTooltip('搜索曲库'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('搜索结果'));
+    await tester.pumpAndSettle();
+    expect(find.text('曲目信息'), findsOneWidget);
+    expect(find.text('原声专辑'), findsOneWidget);
+    expect(find.text('other'), findsOneWidget);
+    expect(api.addedTo, isNull);
+
+    await tester.tap(find.text('搜索专辑'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(api.lastQuery, ('原声专辑', LibrarySearchField.album));
+    expect(tester.widget<TextField>(find.byType(TextField)).controller?.text,
+        '原声专辑');
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

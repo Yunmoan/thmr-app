@@ -16,7 +16,7 @@ import '../../shared/widgets/network_notice.dart';
 import '../../shared/widgets/thmr_menu.dart';
 import '../../shared/widgets/thmr_panel.dart';
 import '../../shared/widgets/track_cover.dart';
-import '../listen/widgets/queue_strip.dart' show showQueueEntryDetail;
+import '../track/track_details.dart';
 
 String? yesterdayPlaybackTime(CollectionItem item) {
   final timestamp = item.playedAtMs;
@@ -206,26 +206,19 @@ class _YesterdayPlaylistState extends ConsumerState<YesterdayPlaylist> {
                       child: FocusOutline(
                           child: ListTile(
                         contentPadding: EdgeInsets.zero,
-                        onTap: () => showQueueEntryDetail(
+                        onTap: () => showTrackDetails(
                           context,
-                          QueueEntry(
-                            trackId: item.trackId,
-                            title:
-                                item.title.isEmpty ? item.trackId : item.title,
-                            artist: item.artist.isEmpty ? '未知歌手' : item.artist,
-                            coverUrl: item.coverUrl,
-                            plannedStartMs: 0,
-                            plannedEndMs: 0,
-                            durationSec: item.durationSec ?? 0,
-                          ),
-                          index,
+                          track: item,
+                          stationId: channel.id,
+                          stationName: channel.name,
                           heading: '昨日歌单 #${index + 1}',
-                          album: item.album,
-                          durationLabel:
-                              (item.durationSec ?? 0) > 0 ? null : '时长未知',
-                          playbackLabel: playedAt == null
-                              ? '播放时间未记录'
-                              : '$playedAt 播放（北京时间）',
+                          durationSec: item.durationSec,
+                          playback: (
+                            '开播',
+                            playedAt == null
+                                ? '未记录'
+                                : '$playedAt 播放（北京时间）',
+                          ),
                         ),
                         leading: TrackCover(url: item.coverUrl, size: 46),
                         title: Text(

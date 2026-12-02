@@ -1,14 +1,13 @@
 // 移动端以横向卡片显示队列，点击卡片打开详情弹层。
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import '../../../core/theme/thmr_motion.dart';
 
 import '../../../shared/widgets/horizontal_wheel_scroll.dart';
 import '../../../shared/widgets/thmr_panel.dart';
 import '../../../core/models/models.dart';
 import '../../../core/theme/thmr_theme.dart';
 import '../../../shared/widgets/track_cover.dart';
+import '../../track/track_details.dart';
 import 'side_info_column.dart' show showQueueSheet;
 
 /// 播放队列条目的预计播出时间。后端未提供时返回 null。
@@ -19,122 +18,17 @@ String? queuePlannedHHmm(QueueEntry e) {
 }
 
 /// 横向队列和队列页面共用的条目详情弹层。
-void showQueueEntryDetail(BuildContext context, QueueEntry entry, int index,
-    {String? heading,
-    String? album,
-    String? playbackLabel,
-    String? durationLabel}) {
-  final tokens = Theme.of(context).thmr;
+Future<void> showQueueEntryDetail(
+    BuildContext context, QueueEntry entry, int index,
+    {required String stationId}) {
   final planned = queuePlannedHHmm(entry);
-  final duration = durationLabel ?? '时长 ${formatDuration(entry.durationSec)}';
-  final timing = playbackLabel != null
-      ? '$duration · $playbackLabel'
-      : planned == null
-          ? duration
-          : '$duration · 预计 $planned 播放';
-  final copyText = [
-    entry.title,
-    entry.artist,
-    if (album != null && album.isNotEmpty) album,
-    timing,
-  ].join('\n');
-  final wide = MediaQuery.of(context).size.width >= 720;
-  var copied = false;
-  showModalBottomSheet<void>(
-    sheetAnimationStyle: ThmrMotion.style(context),
-    context: context,
-    isScrollControlled: true,
-    constraints: BoxConstraints(maxWidth: wide ? 480 : double.infinity),
-    builder: (_) => SafeArea(
-      child: SingleChildScrollView(
-        child: StatefulBuilder(
-          builder: (context, setState) => Padding(
-            padding: const EdgeInsets.fromLTRB(20, 6, 20, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: SizedBox(
-                      width: 180,
-                      height: 180,
-                      child: TrackCoverImage(
-                        url: entry.coverUrl,
-                        cacheWidth:
-                            (180 * MediaQuery.devicePixelRatioOf(context))
-                                .round(),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Text(heading ?? '队列 #${index + 1}',
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: Theme.of(context).colorScheme.primary,
-                          letterSpacing: 2,
-                          fontWeight: FontWeight.w700,
-                        )),
-                const SizedBox(height: 6),
-                SelectableText(entry.title,
-                    style: Theme.of(context)
-                        .textTheme
-                        .titleLarge
-                        ?.copyWith(fontWeight: FontWeight.w800)),
-                const SizedBox(height: 4),
-                SelectableText(entry.artist,
-                    style: Theme.of(context)
-                        .textTheme
-                        .bodyMedium
-                        ?.copyWith(color: tokens.mutedInk)),
-                if (album != null && album.isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  SelectableText(album,
-                      style: Theme.of(context)
-                          .textTheme
-                          .bodySmall
-                          ?.copyWith(color: tokens.mutedInk)),
-                ],
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Icon(Icons.schedule_rounded,
-                        size: 15, color: tokens.mutedInk),
-                    const SizedBox(width: 6),
-                    Flexible(
-                        child: SelectableText(
-                      timing,
-                      style: Theme.of(context)
-                          .textTheme
-                          .bodySmall
-                          ?.copyWith(color: tokens.mutedInk),
-                    )),
-                  ],
-                ),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton.icon(
-                    onPressed: () async {
-                      await Clipboard.setData(ClipboardData(text: copyText));
-                      if (!context.mounted) return;
-                      setState(() => copied = true);
-                      await Future<void>.delayed(
-                          const Duration(milliseconds: 1600));
-                      if (context.mounted) setState(() => copied = false);
-                    },
-                    icon: Icon(
-                        copied ? Icons.check_rounded : Icons.copy_rounded,
-                        size: 16),
-                    label: Text(copied ? '已复制' : '复制信息'),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    ),
+  return showTrackDetails(
+    context,
+    track: entry,
+    stationId: stationId,
+    heading: '队列 #${index + 1}',
+    durationSec: entry.durationSec,
+    playback: planned == null ? null : ('预计播放', planned),
   );
 }
 
@@ -206,7 +100,7 @@ class _QueueStripState extends State<QueueStrip> {
               separatorBuilder: (_, __) => const SizedBox(width: 10),
               itemBuilder: (context, i) {
                 final e = queue[i];
-                return _QueueCard(entry: e, index: i);
+                return _QueueCard(entry: e, index: i, stationId: status.station.id);
               },
             ),
           ),
@@ -225,10 +119,15 @@ class _QueueStripState extends State<QueueStrip> {
 }
 
 class _QueueCard extends StatelessWidget {
-  const _QueueCard({required this.entry, required this.index});
+  const _QueueCard({
+    required this.entry,
+    required this.index,
+    required this.stationId,
+  });
 
   final QueueEntry entry;
   final int index;
+  final String stationId;
 
   @override
   Widget build(BuildContext context) {
@@ -236,7 +135,7 @@ class _QueueCard extends StatelessWidget {
     return SizedBox(
         width: 264,
         child: ThmrPanel(
-          onTap: () => showQueueEntryDetail(context, entry, index),
+          onTap: () => showQueueEntryDetail(context, entry, index, stationId: stationId),
           padding: const EdgeInsets.all(11),
           child: Row(
             children: [

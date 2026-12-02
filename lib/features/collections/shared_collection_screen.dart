@@ -20,6 +20,7 @@ import '../../core/theme/thmr_theme.dart';
 import '../../shared/widgets/thmr_panel.dart';
 import '../../shared/widgets/track_cover.dart';
 import '../../shared/widgets/network_notice.dart';
+import '../track/track_details.dart';
 
 /// 接受本站的分享 URL 或单独的分享码。
 String? parseShareSlug(String input) {
@@ -278,6 +279,12 @@ class _SharedCollectionScreenState
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: ThmrPanel(
+              onTap: () => showTrackDetails(
+                context,
+                track: it,
+                stationId: it.stationId,
+                durationSec: it.durationSec,
+              ),
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               child: Row(
                 children: [

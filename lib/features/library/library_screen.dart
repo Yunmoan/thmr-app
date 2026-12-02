@@ -21,6 +21,7 @@ import '../../core/theme/thmr_theme.dart';
 import '../../shared/widgets/thmr_panel.dart';
 import '../../shared/widgets/track_cover.dart';
 import '../../shared/widgets/network_notice.dart';
+import '../track/track_details.dart';
 
 const _sortOptions = <(String, String)>[
   ('relevance', '按相关性'),
@@ -76,6 +77,17 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   void _refreshSearch() {
     final query = _submittedQuery;
     if (query != null) _search(query);
+  }
+
+  void _searchFromDetail((LibrarySearchField, String) filter) {
+    if (!mounted) return;
+    final (field, query) = filter;
+    _controller.value = TextEditingValue(
+      text: query,
+      selection: TextSelection.collapsed(offset: query.length),
+    );
+    setState(() => _field = field);
+    _search(query);
   }
 
   Future<void> _search(String query, {int page = 1}) async {
@@ -435,6 +447,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 track: track,
                 stationId: stationId,
                 stationName: names[stationId] ?? stationId,
+                onSearch: _searchFromDetail,
               );
             },
           ),
@@ -476,17 +489,26 @@ class _LibraryTile extends ConsumerWidget {
     required this.track,
     required this.stationId,
     required this.stationName,
+    required this.onSearch,
   });
 
   final LibraryTrack track;
   final String stationId;
   final String stationName;
+  final ValueChanged<(LibrarySearchField, String)> onSearch;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).thmr;
     return ThmrPanel(
-      onTap: () => _showAddDialog(context, ref),
+      onTap: () => showTrackDetails(
+        context,
+        track: track,
+        stationId: stationId,
+        stationName: stationName,
+        durationSec: track.durationSec,
+        onSearch: onSearch,
+      ),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       child: Row(
         children: [
@@ -572,6 +594,7 @@ class _AddToCollectionSheetState extends ConsumerState<_AddToCollectionSheet> {
   }
 
   Future<void> _load() async {
+    if (_error != null) setState(() => _error = null);
     try {
       final api = ref.read(authProvider.notifier).api;
       final collections = await api.collections();
@@ -627,12 +650,30 @@ class _AddToCollectionSheetState extends ConsumerState<_AddToCollectionSheet> {
           if (_error != null)
             Padding(
               padding: const EdgeInsets.all(22),
-              child: Text(_error!),
+              child: Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 12,
+                children: [
+                  Text(_error!),
+                  TextButton(onPressed: _load, child: const Text('重试')),
+                ],
+              ),
             )
           else if (collections == null)
             const Padding(
               padding: EdgeInsets.all(28),
               child: Center(child: CircularProgressIndicator()),
+            )
+          else if (collections.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 22),
+              child: TextButton(
+                onPressed: () {
+                  ref.read(appTabProvider.notifier).state = 2;
+                  Navigator.of(context).pop();
+                },
+                child: const Text('前往「收藏」新建收藏夹'),
+              ),
             )
           else
             Flexible(

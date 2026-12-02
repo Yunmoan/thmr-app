@@ -12,6 +12,7 @@ import '../../../core/models/models.dart';
 import '../../../core/theme/thmr_theme.dart';
 import '../../../shared/widgets/thmr_panel.dart';
 import '../../../shared/widgets/track_cover.dart';
+import '../../track/track_details.dart';
 import 'queue_strip.dart' show showQueueEntryDetail, queuePlannedHHmm;
 
 class SideInfoColumn extends StatelessWidget {
@@ -353,7 +354,8 @@ class _QueueListState extends State<_QueueList> {
                   final planned = queuePlannedHHmm(e);
                   return FocusOutline(
                       child: InkWell(
-                    onTap: () => showQueueEntryDetail(context, e, i),
+                    onTap: () => showQueueEntryDetail(context, e, i,
+                        stationId: widget.status.station.id),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 10, vertical: 7),
@@ -535,6 +537,15 @@ class QueueSheet extends StatelessWidget {
               children: [
                 ThmrPanel(
                   padding: const EdgeInsets.all(12),
+                  onTap: cur == null
+                      ? null
+                      : () => showTrackDetails(
+                            context,
+                            track: cur,
+                            stationId: status.station.id,
+                            stationName: status.station.name,
+                            durationSec: cur.durationSec,
+                          ),
                   child: Row(
                     children: [
                       TrackCover(url: cur?.coverUrl ?? '', size: 52, radius: 8),
@@ -596,7 +607,8 @@ class QueueSheet extends StatelessWidget {
                     child: ThmrPanel(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 12, vertical: 9),
-                      onTap: () => showQueueEntryDetail(context, queue[i], i),
+                      onTap: () => showQueueEntryDetail(context, queue[i], i,
+                          stationId: status.station.id),
                       child: Row(
                         children: [
                           TrackCover(

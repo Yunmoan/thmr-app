@@ -23,6 +23,7 @@ import '../../../shared/widgets/volume_slider.dart';
 import '../../../shared/widgets/focus_outline.dart';
 import '../../../shared/widgets/volume_wheel_control.dart';
 import '../../large_screen/large_screen_button.dart';
+import '../../track/track_details.dart';
 import 'bitrate_row.dart';
 import 'feedback_sheet.dart';
 
@@ -130,6 +131,15 @@ class _NowPlayingPanelState extends ConsumerState<NowPlayingPanel> {
             cur: cur,
             favorited: favorited,
             onFavorite: cur == null ? null : () => _toggleFavorite(cur),
+            onDetails: cur == null
+                ? null
+                : () => showTrackDetails(
+                      context,
+                      track: cur,
+                      stationId: widget.status.station.id,
+                      stationName: widget.status.station.name,
+                      durationSec: cur.durationSec,
+                    ),
             onFeedback: cur == null
                 ? null
                 : () => showFeedbackSheet(context,
@@ -189,18 +199,21 @@ class NowPlayingTrackInfo extends ConsumerWidget {
     required this.favorited,
     this.onFavorite,
     this.onFeedback,
+    this.onDetails,
   });
 
   final CurrentTrack? cur;
   final bool favorited;
   final VoidCallback? onFavorite;
   final VoidCallback? onFeedback;
+  final VoidCallback? onDetails;
 
   Future<void> _copyTrackInfo(BuildContext context) async {
     final track = cur;
     if (track == null) return;
     await Clipboard.setData(ClipboardData(
-      text: trackSearchText(title: track.title, artist: track.artist),
+      text: trackSearchText(
+          title: track.title, artist: track.artist, album: track.album),
     ));
     if (!context.mounted) return;
     ScaffoldMessenger.of(context)
@@ -361,6 +374,8 @@ class NowPlayingTrackInfo extends ConsumerWidget {
               ),
             ),
             _TextAction(label: '反馈', onTap: onFeedback),
+            if (onDetails != null)
+              _TextAction(label: '详情', onTap: onDetails),
             _TextAction(
               label: '复制信息',
               onTap: cur == null ? null : () => _copyTrackInfo(context),
