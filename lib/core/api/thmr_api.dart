@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 
 import '../config.dart';
 import '../models/models.dart';
+import '../models/site_announcements.dart';
 import '../models/track_review.dart';
 import 'radio_api.dart';
 
@@ -66,6 +67,11 @@ class ThmrApi {
   Future<ThmrMeta> meta() async {
     final j = await _getJson('/api/meta');
     return ThmrMeta.fromJson(j);
+  }
+
+  Future<SiteAnnouncements> siteAnnouncements({CancelToken? cancelToken}) async {
+    final json = await _getJson('/api/announcements', cancelToken: cancelToken);
+    return SiteAnnouncements.fromJson(json);
   }
 
   Future<List<RadioChannel>> channels() async {

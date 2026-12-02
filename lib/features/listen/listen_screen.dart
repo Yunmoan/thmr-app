@@ -21,6 +21,7 @@ import 'widgets/listener_stat.dart';
 import 'widgets/now_playing_panel.dart';
 import 'widgets/queue_strip.dart';
 import 'widgets/side_info_column.dart';
+import 'widgets/site_announcements.dart';
 
 /// 收听页(首页)。
 class ListenScreen extends ConsumerStatefulWidget {
@@ -64,6 +65,10 @@ class _ListenScreenState extends ConsumerState<ListenScreen> {
                     : source.notice);
     final busy =
         (switching || selecting) && !temporaryError && playbackError == null;
+    final notices = ref.watch(siteAnnouncementsProvider).valueOrNull;
+    final banners = notices != null && notices.hasBanners
+        ? SiteAnnouncementBanners(notices: notices)
+        : null;
 
     return SafeArea(
       bottom: false,
@@ -71,11 +76,24 @@ class _ListenScreenState extends ConsumerState<ListenScreen> {
         LayoutBuilder(builder: (context, c) {
           if (c.maxWidth >= 980) {
             return _WideLayout(
-                station: display, heading: heading, switching: switching);
+              station: display,
+              heading: heading,
+              switching: switching,
+              banners: banners,
+            );
           }
           return _NarrowLayout(
-              station: display, heading: heading, switching: switching);
+            station: display,
+            heading: heading,
+            switching: switching,
+            banners: banners,
+          );
         }),
+        Positioned(
+          top: 0,
+          left: 0,
+          child: SiteAnnouncementPopup(notice: notices?.popup),
+        ),
         Positioned(
             bottom: 16,
             left: 16,
@@ -99,16 +117,27 @@ class _WideLayout extends ConsumerWidget {
     required this.station,
     required this.heading,
     required this.switching,
+    required this.banners,
   });
 
   final StationUiState station;
   final StationInfo? heading;
   final bool switching;
+  final Widget? banners;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final status = station.status;
     final error = station.error;
+    final banner = banners;
+    final placeholder = status == null
+        ? _ChannelPlaceholder(
+            loading: station.initialLoading,
+            switching: switching,
+            wide: true,
+            showVote: _showVote(ref),
+          )
+        : null;
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 16, 24, 14),
       child: Column(
@@ -126,11 +155,20 @@ class _WideLayout extends ConsumerWidget {
             child: _ChannelSurface(
               switching: switching,
               child: status == null
-                  ? _ChannelPlaceholder(
-                      loading: station.initialLoading,
-                      switching: switching,
-                      wide: true,
-                      showVote: _showVote(ref))
+                  ? banner == null
+                      ? placeholder!
+                      : LayoutBuilder(builder: (context, constraints) {
+                          return Column(
+                            children: [
+                              ConstrainedBox(
+                                constraints: BoxConstraints(
+                                    maxHeight: constraints.maxHeight * .4),
+                                child: SingleChildScrollView(child: banner),
+                              ),
+                              Expanded(child: placeholder!),
+                            ],
+                          );
+                        })
                   : Row(
                       key: const ValueKey('wide-channel-content'),
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -142,6 +180,7 @@ class _WideLayout extends ConsumerWidget {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
+                                if (banner != null) banner,
                                 NowPlayingPanel(
                                   status: status,
                                   inlineBitrate: false,
@@ -274,11 +313,13 @@ class _NarrowLayout extends ConsumerWidget {
     required this.station,
     required this.heading,
     required this.switching,
+    required this.banners,
   });
 
   final StationUiState station;
   final StationInfo? heading;
   final bool switching;
+  final Widget? banners;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -287,6 +328,7 @@ class _NarrowLayout extends ConsumerWidget {
     return RefreshIndicator.adaptive(
       color: Theme.of(context).colorScheme.primary,
       onRefresh: () async {
+        ref.invalidate(siteAnnouncementsProvider);
         ref.invalidate(channelCatalogProvider);
         await ref.read(stationProvider.notifier).refresh();
       },
@@ -304,6 +346,8 @@ class _NarrowLayout extends ConsumerWidget {
             alignment: Alignment.centerLeft,
             child: ChannelSwitcher(station: st?.station),
           ),
+          if (banners case final banner?)
+            Padding(padding: const EdgeInsets.only(top: 12), child: banner),
           if (error != null && (st == null || _persistentStationError(error)))
             _ErrorCard(
               error: error,

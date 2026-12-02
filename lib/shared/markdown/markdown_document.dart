@@ -153,6 +153,29 @@ List<MarkdownBlock> parseMarkdown(String source) {
   return List.unmodifiable(blocks);
 }
 
+/// 提取可单行展示的 Markdown 正文，保留链接文字和各段之间的分隔。
+String markdownPlainText(String source) {
+  String text(List<MarkdownRun> runs) => runs.map((run) => run.text).join();
+
+  final lines = [
+    for (final block in parseMarkdown(source))
+      ...switch (block) {
+        MarkdownHeading(:final runs) ||
+        MarkdownParagraph(:final runs) ||
+        MarkdownQuote(:final runs) =>
+          [text(runs)],
+        MarkdownList(:final items) => [for (final item in items) text(item.runs)],
+        MarkdownCodeBlock(:final code) => [code],
+        MarkdownRule() => <String>[],
+      },
+  ];
+  return lines
+      .expand((line) => line.split('\n'))
+      .map((line) => line.trim())
+      .where((line) => line.isNotEmpty)
+      .join(' · ');
+}
+
 /// 解析行内标记，返回按格式切分的文本片段。
 List<MarkdownRun> parseMarkdownInline(String source) {
   final runs = <MarkdownRun>[];

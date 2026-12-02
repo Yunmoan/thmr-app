@@ -1,0 +1,96 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:thmr_app/core/models/site_announcements.dart';
+import 'package:thmr_app/core/theme/thmr_theme.dart';
+import 'package:thmr_app/features/listen/widgets/site_announcements.dart';
+import 'package:thmr_app/shared/markdown/markdown_view.dart';
+
+void main() {
+  test('announcements normalize multiline content and require a popup ID', () {
+    final notices = SiteAnnouncements.fromJson({
+      'header': {
+        'type': 'warning',
+        'title': '维护',
+        'message': [' **通告** ', '', 2]
+      },
+      'popup': {'message': '无标识的弹窗'},
+      'marquee': {
+        'message': ['频道一', '频道二']
+      },
+    });
+    expect(notices.header?.tone, AnnouncementTone.warning);
+    expect(notices.header?.message, '**通告**');
+    expect(notices.popup, isNull);
+    expect(notices.marquee?.message, '频道一\n频道二');
+  });
+
+  testWidgets('marquee displays readable Markdown text and can pause',
+      (tester) async {
+    const notices = SiteAnnouncements(
+      header: SiteAnnouncement(title: '维护通知', message: '**直播状态**'),
+      marquee: SiteAnnouncement(
+        title: '',
+        message: '- **频道更新**\n- [详情](https://example.com)',
+      ),
+    );
+    await tester.pumpWidget(MaterialApp(
+      theme: ThmrTheme.dark(),
+      home: const Scaffold(
+        body: Padding(
+          padding: EdgeInsets.all(12),
+          child: SiteAnnouncementBanners(notices: notices),
+        ),
+      ),
+    ));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(MarkdownView), findsOneWidget);
+    expect(find.text('频道更新 · 详情'), findsNWidgets(2));
+    await tester.tap(find.byTooltip('暂停跑马灯'));
+    await tester.pumpAndSettle();
+    expect(find.text('频道更新 · 详情'), findsOneWidget);
+    expect(find.byTooltip('播放跑马灯'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('popup waits until the tab is visible and remembers its ID',
+      (tester) async {
+    SharedPreferences.setMockInitialValues(
+        {'thmr-dismissed-announcement': 'old'});
+    const notice =
+        SiteAnnouncement(id: 'new', title: '电台更新', message: '**已上线**');
+    final active = ValueNotifier(false);
+    addTearDown(active.dispose);
+    Widget app(String name) => ProviderScope(
+          key: ValueKey(name),
+          child: MaterialApp(
+            theme: ThmrTheme.light(),
+            home: Scaffold(
+              body: ValueListenableBuilder(
+                valueListenable: active,
+                builder: (context, visible, child) =>
+                    TickerMode(enabled: visible, child: child!),
+                child: const SiteAnnouncementPopup(notice: notice),
+              ),
+            ),
+          ),
+        );
+    await tester.pumpWidget(app('first'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+
+    active.value = true;
+    await tester.pumpAndSettle();
+    expect(find.text('电台更新'), findsOneWidget);
+    expect(find.byType(MarkdownView), findsOneWidget);
+    await tester.tap(find.text('知道了'));
+    await tester.pumpAndSettle();
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('thmr-dismissed-announcement'), 'new');
+
+    await tester.pumpWidget(app('restart'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+  });
+}
