@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:thmr_app/core/api/radio_api.dart' show ApiException;
 import 'package:thmr_app/core/api/thmr_api.dart';
 import 'package:thmr_app/core/models/models.dart';
 import 'package:thmr_app/core/models/track_review.dart';
@@ -12,6 +13,33 @@ import 'package:thmr_app/core/state/app_providers.dart';
 import 'package:thmr_app/core/state/collection_cache.dart';
 
 void main() {
+  test('vote writes carry the round key and surface a stale round', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    final requests = <(String, String?, String?)>[];
+    server.listen((request) async {
+      expect(request.uri.path, '/api/vote');
+      final body = await utf8.decoder.bind(request).join();
+      final target = body.isEmpty ? request.uri.queryParameters : jsonDecode(body);
+      requests.add((request.method, target['stationId'], target['roundKey']));
+      request.response
+        ..statusCode = 409
+        ..headers.contentType = ContentType.json
+        ..write(jsonEncode({'error': 'vote round changed'}));
+      await request.response.close();
+    });
+    final api = ThmrApi(baseUrl: 'http://127.0.0.1:${server.port}');
+    final staleRound = throwsA(
+      isA<ApiException>().having((error) => error.statusCode, 'statusCode', 409),
+    );
+    await expectLater(api.castVote('touhou', roundKey: 'same-song:100'), staleRound);
+    await expectLater(api.cancelVote('touhou', roundKey: 'same-song:100'), staleRound);
+    expect(requests, [
+      ('POST', 'touhou', 'same-song:100'),
+      ('DELETE', 'touhou', 'same-song:100'),
+    ]);
+  });
+
   test('review mutations use the track channel and support unsetting a rating',
       () async {
     const track = (stationId: 'other', trackId: 'song');

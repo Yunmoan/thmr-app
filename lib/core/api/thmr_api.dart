@@ -334,16 +334,16 @@ class ThmrApi {
   }
 
   /// 返回是否已请求电台切换下一首。
-  Future<bool> castVote(String stationId) async {
-    final r =
-        await _dio.post<Object?>('/api/vote', data: {'stationId': stationId});
+  Future<bool> castVote(String stationId, {required String roundKey}) async {
+    final r = await _dio.post<Object?>('/api/vote',
+        data: {'stationId': stationId, 'roundKey': roundKey});
     if (r.statusCode != 200) _throwApiError(r);
     return (r.data as Map)['skipTriggered'] == true;
   }
 
-  Future<void> cancelVote(String stationId) async {
+  Future<void> cancelVote(String stationId, {required String roundKey}) async {
     final r = await _dio.delete<Object?>('/api/vote',
-        queryParameters: {'stationId': stationId});
+        queryParameters: {'stationId': stationId, 'roundKey': roundKey});
     if (r.statusCode != 200) _throwApiError(r);
   }
 }

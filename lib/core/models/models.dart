@@ -521,17 +521,20 @@ class LibrarySearchPage {
 }
 
 class VoteRound {
+  final String? key;
   final int votes;
   final int threshold;
   final bool actionTaken;
 
   const VoteRound({
+    this.key,
     required this.votes,
     required this.threshold,
     required this.actionTaken,
   });
 
   factory VoteRound.fromJson(Map<String, dynamic> j) => VoteRound(
+        key: j['key'] as String?,
         votes: (j['votes'] as num?)?.toInt() ?? 0,
         threshold: (j['threshold'] as num?)?.toInt() ?? 0,
         actionTaken: j['actionTaken'] == true,
@@ -574,6 +577,13 @@ class VoteStatus {
       track != null &&
       current?.trackId == track.trackId &&
       current?.startedAtMs == track.startedAtMs;
+
+  String? get roundKey {
+    final track = current;
+    if (round == null || track == null || track.trackId.isEmpty) return null;
+    final key = round?.key;
+    return key == null || key.isEmpty ? '${track.trackId}:${track.startedAtMs}' : key;
+  }
 }
 
 /// GET /api/meta 提供投票阈值和收藏上限等服务端配置。

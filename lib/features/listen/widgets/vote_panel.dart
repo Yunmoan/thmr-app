@@ -5,26 +5,22 @@ import '../../../core/theme/thmr_motion.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/radio_api.dart';
+import '../../../core/input/app_commands.dart';
 import '../../../core/models/models.dart';
 import '../../../core/state/app_providers.dart';
 import '../../../core/state/auth_provider.dart';
 import '../../../core/state/channel_provider.dart';
 import '../../../core/state/station_provider.dart';
 import '../../../core/theme/thmr_theme.dart';
-import '../../../shared/widgets/thmr_panel.dart';
 
 class VotePanel extends ConsumerStatefulWidget {
   const VotePanel(
       {super.key,
       required this.status,
-      this.switching = false,
-      this.availableWidth});
+      this.switching = false});
 
   final StationStatus status;
   final bool switching;
-
-  /// 由测量卡片固有高度的父布局提供的宽度。
-  final double? availableWidth;
 
   @override
   ConsumerState<VotePanel> createState() => _VotePanelState();
@@ -46,7 +42,10 @@ class _VotePanelState extends ConsumerState<VotePanel> {
                 true
             ? vote?.round
             : null;
-    final canVote = round != null && round.threshold > 0 && !round.actionTaken;
+    final canVote = round != null &&
+        vote?.roundKey != null &&
+        round.threshold > 0 &&
+        !round.actionTaken;
     final pendingLabel = _pendingLabel;
     final theme = Theme.of(context);
     final tokens = theme.thmr;
@@ -165,25 +164,21 @@ class _VotePanelState extends ConsumerState<VotePanel> {
           children: [Expanded(child: info), const SizedBox(width: 8), button]);
     }
 
-    const padding = EdgeInsets.symmetric(horizontal: 12, vertical: 8);
-    return ThmrPanel(
-      padding: padding,
-      child: widget.availableWidth == null
-          ? LayoutBuilder(
-              builder: (_, constraints) => content(constraints.maxWidth))
-          : content(widget.availableWidth! - padding.horizontal - 2),
-    );
+    return LayoutBuilder(
+        builder: (_, constraints) => content(constraints.maxWidth));
   }
 
   Future<void> _submit(VoteStatus displayed) async {
     if (_pendingLabel != null) return;
     final userId = ref.read(authProvider).user?.id;
     if (userId == null) {
-      _notify('请在「我的」页登录后投票');
+      ref.read(appTabProvider.notifier).state = 3;
       return;
     }
 
     final stationId = displayed.stationId;
+    final roundKey = displayed.roundKey;
+    if (roundKey == null) return;
     final withdrawal = displayed.myVote;
     final failure = withdrawal ? '撤回失败，请稍后重试' : '投票失败，请稍后重试';
     setState(() => _pendingLabel = withdrawal ? '撤回中…' : '投票中…');
@@ -200,6 +195,7 @@ class _VotePanelState extends ConsumerState<VotePanel> {
       final current = ref.read(stationProvider).status?.current;
       if (!displayed.matchesTrack(stationId, current) ||
           !latest.matchesTrack(stationId, current) ||
+          latest.roundKey != roundKey ||
           latest.round?.actionTaken != false ||
           (latest.round?.threshold ?? 0) <= 0) {
         _notify('投票轮次已更新，请确认后重试');
@@ -213,10 +209,10 @@ class _VotePanelState extends ConsumerState<VotePanel> {
       final api = ref.read(authProvider.notifier).api;
       final bool skipTriggered;
       if (withdrawal) {
-        await api.cancelVote(stationId);
+        await api.cancelVote(stationId, roundKey: roundKey);
         skipTriggered = false;
       } else {
-        skipTriggered = await api.castVote(stationId);
+        skipTriggered = await api.castVote(stationId, roundKey: roundKey);
       }
       if (!mounted || !_sameSession(stationId, userId)) return;
       if (skipTriggered) {
@@ -228,7 +224,12 @@ class _VotePanelState extends ConsumerState<VotePanel> {
       }
     } on ApiException catch (error) {
       if (!mounted || !_sameSession(stationId, userId)) return;
-      _notify(error.statusCode == 401 ? '登录已过期，请在「我的」页重新登录' : failure);
+      if (error.statusCode == 409) {
+        _notify('投票轮次已更新，请确认后重试');
+        unawaited(ref.read(stationProvider.notifier).refresh());
+      } else {
+        _notify(error.statusCode == 401 ? '登录已过期，请在「我的」页重新登录' : failure);
+      }
     } catch (_) {
       if (mounted && _sameSession(stationId, userId)) {
         _notify(failure);

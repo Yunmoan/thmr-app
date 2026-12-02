@@ -9,10 +9,12 @@ class PlayerPanelLayout extends StatelessWidget {
       required this.header,
       required this.playback,
       required this.volume,
+      this.vote,
       this.quality});
   final Widget header;
   final Widget playback;
   final Widget volume;
+  final Widget? vote;
   final Widget? quality;
 
   @override
@@ -27,6 +29,12 @@ class PlayerPanelLayout extends StatelessWidget {
               playback,
               const SizedBox(height: 12),
               volume,
+              if (vote != null) ...[
+                const SizedBox(height: 12),
+                const Divider(height: 1),
+                const SizedBox(height: 8),
+                vote!,
+              ],
               if (quality != null) ...[
                 const SizedBox(height: 12),
                 const Divider(height: 1),

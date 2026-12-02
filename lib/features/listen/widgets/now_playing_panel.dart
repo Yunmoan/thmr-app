@@ -28,6 +28,7 @@ import '../../track/track_details.dart';
 import '../../track/track_review_panel.dart';
 import 'bitrate_row.dart';
 import 'feedback_sheet.dart';
+import 'vote_panel.dart';
 
 /// 正在放送面板:封面 + 曲名 + 直播进度 + 控制排(收藏 / 播放 / 反馈)。
 ///
@@ -117,6 +118,8 @@ class _NowPlayingPanelState extends ConsumerState<NowPlayingPanel> {
   @override
   Widget build(BuildContext context) {
     final cur = widget.status.current;
+    final showVote = ref.watch(
+        voteEnabledProvider.select((value) => value.asData?.value == true));
     final latestFavorited = ref.watch(favoritesStatusProvider
         .select((v) => v.asData?.value.favorited ?? false));
     if (!widget.switching) _lastFavorited = latestFavorited;
@@ -164,6 +167,13 @@ class _NowPlayingPanelState extends ConsumerState<NowPlayingPanel> {
         const _PlaybackError()
       ]),
       volume: _VolumeControl(desktopInline: !widget.inlineBitrate),
+      vote: showVote
+          ? VotePanel(
+              key: ValueKey(widget.status.station.id),
+              status: widget.status,
+              switching: widget.switching,
+            )
+          : null,
       quality: widget.inlineBitrate ? BitrateRow(status: widget.status) : null,
     );
   }

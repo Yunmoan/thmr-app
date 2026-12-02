@@ -110,25 +110,26 @@ class ChannelLoadingSkeleton extends StatelessWidget {
                     const SizedBox(width: 6),
                     masked(Text('音量 70%', style: text.labelSmall))
                   ])),
+          vote: showVote
+              ? Row(
+                  key: const ValueKey('skeleton-vote'),
+                  spacing: 9,
+                  children: [
+                    const SkeletonBlock(width: 21, height: 21),
+                    Expanded(
+                      child: Column(
+                        children: [
+                          SkeletonText(style: text.labelLarge),
+                          SkeletonText(style: text.labelSmall),
+                        ],
+                      ),
+                    ),
+                    const SkeletonBlock(width: 72, height: 40),
+                  ],
+                )
+              : null,
           quality: wide ? null : quality(),
         );
-    Widget vote() => ThmrPanel(
-        key: const ValueKey('skeleton-vote'),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 48),
-            child: Row(children: [
-              const SkeletonBlock(width: 21, height: 21),
-              const SizedBox(width: 9),
-              Expanded(
-                  child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                    SkeletonText(style: text.labelLarge),
-                    SkeletonText(style: text.labelSmall),
-                  ])),
-            ])));
     Widget queueRow({bool compact = false}) => Padding(
         padding: EdgeInsets.symmetric(vertical: compact ? 0 : 10),
         child: Row(children: [
@@ -189,21 +190,11 @@ class ChannelLoadingSkeleton extends StatelessWidget {
                             child: Column(children: [
                       player(true),
                       const SizedBox(height: 12),
-                      IntrinsicHeight(
-                          child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                            Expanded(
-                                child: ThmrPanel(
-                                    key: const ValueKey('skeleton-control-0'),
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 14, vertical: 10),
-                                    child: quality())),
-                            if (showVote) ...[
-                              const SizedBox(width: 8),
-                              Expanded(child: vote())
-                            ],
-                          ])),
+                      ThmrPanel(
+                          key: const ValueKey('skeleton-control-0'),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 10),
+                          child: quality()),
                     ]))),
                     const SizedBox(width: 16),
                     SizedBox(width: 330, child: history()),
@@ -212,7 +203,6 @@ class ChannelLoadingSkeleton extends StatelessWidget {
             final body =
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               player(false),
-              if (showVote) ...[const SizedBox(height: 12), vote()],
               const SizedBox(height: 18),
               const SectionHeader(title: '接下来'),
               SizedBox(

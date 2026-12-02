@@ -21,7 +21,6 @@ import 'widgets/listener_stat.dart';
 import 'widgets/now_playing_panel.dart';
 import 'widgets/queue_strip.dart';
 import 'widgets/side_info_column.dart';
-import 'widgets/vote_panel.dart';
 
 /// 收听页(首页)。
 class ListenScreen extends ConsumerStatefulWidget {
@@ -149,8 +148,7 @@ class _WideLayout extends ConsumerWidget {
                                   switching: switching,
                                 ),
                                 const SizedBox(height: 12),
-                                _DesktopControls(
-                                    status: status, switching: switching),
+                                _DesktopQuality(status: status),
                               ],
                             ),
                           ),
@@ -176,47 +174,18 @@ class _WideLayout extends ConsumerWidget {
 bool _showVote(WidgetRef ref) => ref
     .watch(voteEnabledProvider.select((value) => value.asData?.value == true));
 
-class _DesktopControls extends ConsumerWidget {
-  const _DesktopControls({required this.status, required this.switching});
+class _DesktopQuality extends StatelessWidget {
+  const _DesktopQuality({required this.status});
 
   final StationStatus status;
-  final bool switching;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final showVote = _showVote(ref);
-    final showBitrate = status.station.enabledBitrates.isNotEmpty;
-    final quality = ThmrPanel(
+  Widget build(BuildContext context) {
+    if (status.station.enabledBitrates.isEmpty) return const SizedBox.shrink();
+    return ThmrPanel(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        widthFactor: 1,
-        heightFactor: 1,
-        child: BitrateRow(status: status),
-      ),
+      child: BitrateRow(status: status),
     );
-
-    if (!showVote) return showBitrate ? quality : const SizedBox.shrink();
-    final vote = VotePanel(
-        key: ValueKey(status.station.id), status: status, switching: switching);
-    if (!showBitrate) return vote;
-    return LayoutBuilder(builder: (context, constraints) {
-      final voteWidth = (constraints.maxWidth - 8) / 2;
-      return IntrinsicHeight(
-          child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(child: quality),
-          const SizedBox(width: 8),
-          Expanded(
-              child: VotePanel(
-                  key: ValueKey(status.station.id),
-                  status: status,
-                  switching: switching,
-                  availableWidth: voteWidth)),
-        ],
-      ));
-    });
   }
 }
 
@@ -315,7 +284,6 @@ class _NarrowLayout extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final st = station.status;
     final error = station.error;
-    final showVote = st != null && _showVote(ref);
     return RefreshIndicator.adaptive(
       color: Theme.of(context).colorScheme.primary,
       onRefresh: () async {
@@ -355,13 +323,6 @@ class _NarrowLayout extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       NowPlayingPanel(status: st, switching: switching),
-                      if (showVote) ...[
-                        const SizedBox(height: 12),
-                        VotePanel(
-                            key: ValueKey(st.station.id),
-                            status: st,
-                            switching: switching),
-                      ],
                       const SizedBox(height: 18),
                       SectionHeader(
                         title: '接下来',

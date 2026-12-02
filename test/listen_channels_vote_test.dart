@@ -71,7 +71,7 @@ class _RadioApi extends RadioApi {
 class _AccountApi extends ThmrApi {
   bool enabled = true;
   Completer<void>? pendingMutation;
-  final mutations = <(String, String)>[];
+  final mutations = <(String, String, String)>[];
   final votes = <String>{};
 
   @override
@@ -101,21 +101,25 @@ class _AccountApi extends ThmrApi {
         'stationId': stationId,
         'active': true,
         'current': _track(stationId),
-        'round': {'votes': votes.contains(stationId) ? 1 : 0, 'threshold': 3},
+        'round': {
+          'key': '$stationId@round-12345',
+          'votes': votes.contains(stationId) ? 1 : 0,
+          'threshold': 3,
+        },
         'myVote': votes.contains(stationId),
       });
 
   @override
-  Future<bool> castVote(String stationId) async {
-    mutations.add(('cast', stationId));
+  Future<bool> castVote(String stationId, {required String roundKey}) async {
+    mutations.add(('cast', stationId, roundKey));
     await pendingMutation?.future;
     votes.add(stationId);
     return false;
   }
 
   @override
-  Future<void> cancelVote(String stationId) async {
-    mutations.add(('cancel', stationId));
+  Future<void> cancelVote(String stationId, {required String roundKey}) async {
+    mutations.add(('cancel', stationId, roundKey));
     await pendingMutation?.future;
     votes.remove(stationId);
   }
@@ -321,12 +325,13 @@ void main() {
       final vote = find.byType(VotePanel);
       final bitrate = tester.getRect(find.byType(BitrateRow));
       final voteRect = tester.getRect(vote);
+      final player = tester.getRect(find.byType(NowPlayingPanel));
+      expect(voteRect.top, greaterThan(player.top));
+      expect(voteRect.bottom, lessThan(player.bottom));
       if (width >= 980) {
-        expect(voteRect.left, greaterThan(bitrate.right));
-        expect(voteRect.center.dy, closeTo(bitrate.center.dy, 1));
+        expect(bitrate.top, greaterThan(player.bottom));
       } else {
-        expect(voteRect.top,
-            greaterThan(tester.getBottomLeft(find.byType(NowPlayingPanel)).dy));
+        expect(bitrate.top, greaterThan(voteRect.bottom));
       }
 
       expect(find.text('东方原曲频道'), findsNothing);
@@ -383,7 +388,10 @@ void main() {
           tester.getRect(find.widgetWithText(FilledButton, '投一票')), actionRect);
       expect(tester.getRect(progress), progressRect);
       expect(find.text('已撤回投票'), findsOneWidget);
-      expect(api.mutations, [('cast', _curated), ('cancel', _curated)]);
+      expect(api.mutations, [
+        ('cast', _curated, '$_curated@round-12345'),
+        ('cancel', _curated, '$_curated@round-12345'),
+      ]);
 
       api.enabled = false;
       await tester.pump(const Duration(seconds: 31));
