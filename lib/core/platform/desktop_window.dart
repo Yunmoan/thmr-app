@@ -22,7 +22,7 @@ String desktopTrayActionLabel({required bool available}) {
   return available ? '最小化到托盘' : '最小化到任务栏';
 }
 
-/// Linux 由 GTK 提供边框、初始尺寸及首帧显示，自绘标题栏由 Flutter 渲染。
+/// Linux 和 macOS 的原生启动器负责窗口边框和初始尺寸。
 Future<void> initializeDesktopWindow({TargetPlatform? platform}) async {
   if (kIsWeb) return;
   switch (platform ?? defaultTargetPlatform) {
@@ -37,7 +37,7 @@ Future<void> initializeDesktopWindow({TargetPlatform? platform}) async {
     case TargetPlatform.linux:
       await windowManager.ensureInitialized();
     case TargetPlatform.macOS:
-      // 仅安装关闭代理，保留 AppKit 的标题栏和窗口尺寸、位置。
+      // MainFlutterWindow 在 Flutter 首帧前配置窗口，关闭请求交给客户端处理。
       await windowManager.ensureInitialized();
       await windowManager.setPreventClose(true);
     default:

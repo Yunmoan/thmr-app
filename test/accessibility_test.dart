@@ -1,9 +1,11 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thmr_app/core/player/playback_controller.dart';
 import 'package:thmr_app/core/state/station_provider.dart';
+import 'package:thmr_app/features/large_screen/large_screen_controller.dart';
 import 'package:thmr_app/features/mini/desktop_player_surface.dart';
 import 'package:thmr_app/features/mini/mini_player.dart';
 import 'package:thmr_app/shared/widgets/desktop_title_bar.dart';
@@ -77,9 +79,10 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('Linux uses the shared title bar above scaled window content',
+  testWidgets(
+      'Linux and macOS title bar fits scaled content and hides in fullscreen',
       (tester) async {
-    const content = ValueKey('linux-window-content');
+    const content = ValueKey('desktop-window-content');
     tester.view.physicalSize = const Size(430, 660);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -108,9 +111,65 @@ void main() {
     }
     expect(find.bySemanticsLabel('切换到迷你播放器'), findsNothing);
     expect(tester.takeException(), isNull);
+
+    final mode = container.read(largeScreenProvider.notifier);
+    mode.nativeFullScreenChanged(true);
+    await tester.pumpAndSettle();
+    expect(find.byType(DesktopTitleBar), findsNothing);
+    expect(tester.getTopLeft(find.byKey(content)).dy, 0);
+
+    mode.nativeFullScreenChanged(false);
+    await tester.pumpAndSettle();
+    expect(find.byType(DesktopTitleBar), findsOneWidget);
+    expect(tester.getTopLeft(find.byKey(content)).dy, DesktopTitleBar.height);
     semantics.dispose();
     await tester.pumpWidget(const SizedBox.shrink());
-  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+  },
+      variant: const TargetPlatformVariant(
+          {TargetPlatform.linux, TargetPlatform.macOS}));
+
+  testWidgets('desktop caption dispatches its gestures and button actions',
+      (tester) async {
+    const channel = MethodChannel('window_manager');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final calls = <String>[];
+    var maximized = false;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      return switch (call.method) {
+        'isFullScreen' => false,
+        'isMaximized' => maximized,
+        'maximize' => maximized = true,
+        'unmaximize' => maximized = false,
+        _ => null,
+      };
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final semantics = tester.ensureSemantics();
+    await tester
+        .pumpWidget(const MaterialApp(home: Scaffold(body: DesktopTitleBar())));
+
+    final title = tester.getCenter(find.text('东方音乐电台 THMR'));
+    await tester.dragFrom(title, const Offset(60, 0),
+        kind: PointerDeviceKind.mouse);
+    await tester.pumpAndSettle();
+    expect(calls.last, 'startDragging');
+    await tester.tapAt(title, kind: PointerDeviceKind.mouse);
+    await tester.pump(kDoubleTapMinTime);
+    await tester.tapAt(title, kind: PointerDeviceKind.mouse);
+    await tester.pumpAndSettle();
+    expect(calls.sublist(calls.length - 2), ['isMaximized', 'maximize']);
+
+    await tester.tap(find.bySemanticsLabel('最大化或还原窗口'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('最小化窗口'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('关闭窗口'));
+    await tester.pumpAndSettle();
+    expect(calls.sublist(calls.length - 4),
+        ['isMaximized', 'unmaximize', 'minimize', 'close']);
+    semantics.dispose();
+  }, variant: TargetPlatformVariant.desktop());
 
   testWidgets('volume has a visible focus state and handles keyboard repeat',
       (tester) async {

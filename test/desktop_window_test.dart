@@ -33,7 +33,7 @@ void main() {
   });
   tearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
-  test('macOS initializes close interception without replacing native chrome',
+  test('macOS initializes close interception without resetting window geometry',
       () async {
     await initializeDesktopWindow(platform: TargetPlatform.macOS);
     expect(calls.map((call) => call.method),

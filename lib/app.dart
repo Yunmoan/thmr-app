@@ -1,7 +1,8 @@
-import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'core/platform/desktop_window.dart';
 import 'core/state/settings_provider.dart';
 import 'core/input/app_input.dart';
 import 'core/theme/thmr_theme.dart';
@@ -46,19 +47,19 @@ class ThmrApp extends ConsumerWidget {
       // Windows 迷你模式保留主界面的挂载状态和原尺寸，切回时可恢复标签页与滚动位置。
       builder: (context, child) {
         final navigator = child ?? const SizedBox.expand();
-        final platform = defaultTargetPlatform;
-        final windows = !kIsWeb && platform == TargetPlatform.windows;
-        final customFrame =
-            windows || (!kIsWeb && platform == TargetPlatform.linux);
+        final desktop = hasDesktopWindowControls;
+        final windows =
+            desktop && defaultTargetPlatform == TargetPlatform.windows;
         final mini = windows && ref.watch(miniPlayerProvider);
-        final large = ref.watch(largeScreenProvider.select((s) => s.active));
+        final (large, fullScreen) = ref
+            .watch(largeScreenProvider.select((s) => (s.active, s.fullScreen)));
         return AppInput(
           navigatorKey: navigatorKey,
           child: ThmrFocusLayer(
             child: Stack(
               fit: StackFit.expand,
               children: [
-                if (customFrame)
+                if (desktop)
                   DesktopPlayerSurface(
                     enableMiniPlayer: windows,
                     child: navigator,
@@ -67,7 +68,7 @@ class ThmrApp extends ConsumerWidget {
                   ThmrBackground(visible: !large, child: navigator),
                 if (!mini)
                   Positioned(
-                    top: customFrame && !large
+                    top: desktop && !large && !fullScreen
                         ? DesktopTitleBar.height
                         : MediaQuery.viewPaddingOf(context).top,
                     left: 0,

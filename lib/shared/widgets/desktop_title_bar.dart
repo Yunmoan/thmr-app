@@ -1,4 +1,4 @@
-// Windows 与 Linux 共用的自绘标题栏。
+// Windows、macOS 和 Linux 共用的自绘标题栏。
 
 import 'package:flutter/material.dart';
 import 'package:window_manager/window_manager.dart';

@@ -270,6 +270,7 @@ class _LargeScreenSurfaceState extends ConsumerState<LargeScreenSurface>
         child: LayoutBuilder(builder: (context, constraints) {
           final metrics = MediaQuery.of(context);
           final ordinaryTop = inPlace &&
+                  !mode.fullScreen &&
                   context.findAncestorWidgetOfExactType<
                           DesktopPlayerSurface>() !=
                       null

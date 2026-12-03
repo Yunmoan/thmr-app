@@ -33,10 +33,10 @@ class _DesktopPlayerSurfaceState extends ConsumerState<DesktopPlayerSurface> {
     final mini = widget.enableMiniPlayer && ref.watch(miniPlayerProvider);
     final transition = ref.watch(desktopWindowTransitionProvider);
     final miniBusy = transition == DesktopWindowTransition.miniPlayer;
-    final (large, inPlace) = ref.watch(
-        largeScreenProvider.select((s) => (s.active, s.switchingInPlace)));
+    final (large, fullScreen, inPlace) = ref.watch(largeScreenProvider
+        .select((s) => (s.active, s.fullScreen, s.switchingInPlace)));
     final showOrdinary = !mini && (!large || inPlace);
-    final titleBar = showOrdinary
+    final titleBar = showOrdinary && !fullScreen
         ? Align(
             key: const ValueKey('desktop-title-bar'),
             alignment: Alignment.topCenter,
@@ -67,9 +67,9 @@ class _DesktopPlayerSurfaceState extends ConsumerState<DesktopPlayerSurface> {
               Padding(
                 key: const ValueKey('desktop-navigator'),
                 // 窗口内切换时，大屏覆盖标题栏，普通页面仍保留自己的顶部间距。
-                padding: mini || large || inPlace
-                    ? EdgeInsets.zero
-                    : const EdgeInsets.only(top: DesktopTitleBar.height),
+                padding: titleBar != null && !inPlace
+                    ? const EdgeInsets.only(top: DesktopTitleBar.height)
+                    : EdgeInsets.zero,
                 child: TickerMode(
                   enabled: !mini,
                   child: LayoutBuilder(builder: (context, constraints) {
