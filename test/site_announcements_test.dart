@@ -54,15 +54,19 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('popup waits until the tab is visible and remembers its ID',
+  testWidgets('popup waits for the tab and remembers earlier dismissals',
       (tester) async {
     SharedPreferences.setMockInitialValues(
         {'thmr-dismissed-announcement': 'old'});
     const notice =
         SiteAnnouncement(id: 'new', title: '电台更新', message: '**已上线**');
+    const legacyNotice =
+        SiteAnnouncement(id: 'old', title: '旧通知', message: '旧版本中已关闭');
+    const laterNotice =
+        SiteAnnouncement(id: 'later', title: '维护通知', message: '稍后维护');
     final active = ValueNotifier(false);
     addTearDown(active.dispose);
-    Widget app(String name) => ProviderScope(
+    Widget app(String name, SiteAnnouncement notice) => ProviderScope(
           key: ValueKey(name),
           child: MaterialApp(
             theme: ThmrTheme.light(),
@@ -71,12 +75,12 @@ void main() {
                 valueListenable: active,
                 builder: (context, visible, child) =>
                     TickerMode(enabled: visible, child: child!),
-                child: const SiteAnnouncementPopup(notice: notice),
+                child: SiteAnnouncementPopup(notice: notice),
               ),
             ),
           ),
         );
-    await tester.pumpWidget(app('first'));
+    await tester.pumpWidget(app('first', notice));
     await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsNothing);
 
@@ -86,10 +90,17 @@ void main() {
     expect(find.byType(MarkdownView), findsOneWidget);
     await tester.tap(find.text('知道了'));
     await tester.pumpAndSettle();
-    final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getString('thmr-dismissed-announcement'), 'new');
+    await tester.pumpWidget(app('later', laterNotice));
+    await tester.pumpAndSettle();
+    expect(find.text('维护通知'), findsOneWidget);
+    await tester.tap(find.text('知道了'));
+    await tester.pumpAndSettle();
 
-    await tester.pumpWidget(app('restart'));
+    await tester.pumpWidget(app('restart', notice));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+
+    await tester.pumpWidget(app('legacy', legacyNotice));
     await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsNothing);
   });
