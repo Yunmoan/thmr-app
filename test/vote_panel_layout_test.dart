@@ -22,6 +22,32 @@ VoteStatus _vote(
     });
 
 void main() {
+  testWidgets('guest vote opens login and returns to the same player',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final navigator = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        voteStatusProvider.overrideWith((ref) async => _vote()),
+      ],
+      child: MaterialApp(
+        navigatorKey: navigator,
+        home: Scaffold(body: VotePanel(status: _station)),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('登录后投票'));
+    expect(navigator.currentState!.canPop(), isTrue);
+    navigator.currentState!.pop();
+    await tester.pumpAndSettle();
+
+    expect(find.text('登录后投票'), findsOneWidget);
+    expect(find.byType(VotePanel), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   for (final width in [280.0, 360.0, 700.0]) {
     for (final scale in [1.0, 2.0]) {
       testWidgets('vote slots stay in place at $width px and $scale x text',
@@ -65,7 +91,7 @@ void main() {
         expect(find.byType(FilledButton), findsOneWidget);
         expect(find.byType(LinearProgressIndicator), findsOneWidget);
         expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
-            isNull);
+            isNotNull);
         final bounds = tester.getRect(find.byType(VotePanel));
         final button = tester.getRect(find.byType(FilledButton));
         final progress = tester.getRect(find.byType(LinearProgressIndicator));

@@ -21,6 +21,7 @@ import '../../core/theme/thmr_theme.dart';
 import '../../shared/widgets/thmr_panel.dart';
 import '../../shared/widgets/track_cover.dart';
 import '../../shared/widgets/network_notice.dart';
+import '../account/login_flow.dart';
 import '../track/track_details.dart';
 
 const _sortOptions = <(String, String)>[
@@ -69,9 +70,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     });
   }
 
-  void _submitSearch() {
+  Future<void> _submitSearch({bool forceLogin = false}) async {
     ref.read(librarySearchFocusProvider).unfocus();
-    _search(_controller.text.trim());
+    if (forceLogin || !ref.read(authProvider).signedIn) {
+      if (!await showAccountLogin(context, ref, force: forceLogin) ||
+          !mounted) {
+        return;
+      }
+    }
+    await _search(_controller.text.trim());
   }
 
   void _refreshSearch() {
@@ -242,7 +249,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                             ),
                             prefixIcon: IconButton(
                               tooltip: '搜索曲库',
-                              onPressed: auth.signedIn ? _submitSearch : null,
+                              onPressed:
+                                  auth.initialized ? _submitSearch : null,
                               icon: const Icon(Icons.search_rounded, size: 20),
                               color: tokens.mutedInk,
                             ),
@@ -356,8 +364,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             ] else if (auth.initialized)
               Expanded(
                 child: _NotSignedIn(
-                  onSignInHint: () =>
-                      ref.read(appTabProvider.notifier).state = 3,
+                  onSignIn: () => showAccountLogin(context, ref),
                 ),
               )
             else
@@ -382,7 +389,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         if (error is ApiException && error.statusCode == 401) {
           return _NotSignedIn(
             message: '登录已过期，请重新登录后搜索',
-            onSignInHint: () => ref.read(appTabProvider.notifier).state = 3,
+            onSignIn: () => _submitSearch(forceLogin: true),
           );
         }
         final offline = isNetworkFailure(error);
@@ -571,7 +578,8 @@ class _LibraryTile extends ConsumerWidget {
     );
   }
 
-  void _showAddDialog(BuildContext context, WidgetRef ref) {
+  Future<void> _showAddDialog(BuildContext context, WidgetRef ref) async {
+    if (!await showAccountLogin(context, ref) || !context.mounted) return;
     showModalBottomSheet<void>(
       sheetAnimationStyle: ThmrMotion.style(context),
       context: context,
@@ -594,7 +602,7 @@ class _AddToCollectionSheet extends ConsumerStatefulWidget {
 
 class _AddToCollectionSheetState extends ConsumerState<_AddToCollectionSheet> {
   List<Collection>? _collections;
-  String? _error;
+  Object? _error;
   bool _busy = false;
 
   @override
@@ -604,19 +612,26 @@ class _AddToCollectionSheetState extends ConsumerState<_AddToCollectionSheet> {
   }
 
   Future<void> _load() async {
-    if (_error != null) setState(() => _error = null);
+    setState(() {
+      _error = null;
+      _collections = null;
+    });
     try {
       final api = ref.read(authProvider.notifier).api;
       final collections = await api.collections();
       if (!mounted) return;
       setState(() => _collections = collections);
-    } catch (e) {
+    } catch (error) {
       if (!mounted) return;
-      setState(() => _error = '收藏夹加载失败');
+      setState(() => _error = error);
     }
   }
 
   Future<void> _add(Collection c) async {
+    if (!ref.read(authProvider).signedIn) {
+      await _retryAfterLogin();
+      return;
+    }
     setState(() => _busy = true);
     try {
       await ref.read(writeCollectionProvider)((api) => api.addToCollection(c.id,
@@ -627,6 +642,10 @@ class _AddToCollectionSheetState extends ConsumerState<_AddToCollectionSheet> {
           .showThmrSnackBar(context, SnackBar(content: Text('已加入「${c.name}」')));
     } on ApiException catch (e) {
       if (!mounted) return;
+      if (e.statusCode == 401) {
+        await _retryAfterLogin();
+        return;
+      }
       ScaffoldMessenger.of(context).showThmrSnackBar(
           context,
           SnackBar(
@@ -641,9 +660,17 @@ class _AddToCollectionSheetState extends ConsumerState<_AddToCollectionSheet> {
     }
   }
 
+  Future<void> _retryAfterLogin() async {
+    if (await showAccountLogin(context, ref, force: true) && mounted) {
+      await _load();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final collections = _collections;
+    final error = _error;
+    final expired = error is ApiException && error.statusCode == 401;
     return SafeArea(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -664,8 +691,12 @@ class _AddToCollectionSheetState extends ConsumerState<_AddToCollectionSheet> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: 12,
                 children: [
-                  Text(_error!),
-                  TextButton(onPressed: _load, child: const Text('重试')),
+                  Text(expired ? '登录已过期，请重新登录' : '收藏夹加载失败'),
+                  if (expired)
+                    TextButton(
+                        onPressed: _retryAfterLogin, child: const Text('登录'))
+                  else
+                    TextButton(onPressed: _load, child: const Text('重试')),
                 ],
               ),
             )
@@ -715,11 +746,11 @@ class _AddToCollectionSheetState extends ConsumerState<_AddToCollectionSheet> {
 
 class _NotSignedIn extends StatelessWidget {
   const _NotSignedIn({
-    required this.onSignInHint,
+    required this.onSignIn,
     this.message = '曲库搜索需要登录后使用',
   });
 
-  final VoidCallback onSignInHint;
+  final VoidCallback onSignIn;
   final String message;
 
   @override
@@ -739,7 +770,7 @@ class _NotSignedIn extends StatelessWidget {
                 ?.copyWith(color: tokens.mutedInk),
           ),
           const SizedBox(height: 8),
-          TextButton(onPressed: onSignInHint, child: const Text('前往「我的」')),
+          TextButton(onPressed: onSignIn, child: const Text('登录')),
         ],
       ),
     );

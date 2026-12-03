@@ -123,7 +123,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.requests, [appConfig.stationId, _curated, _curated, _curated]);
 
+    final navigator =
+        Navigator.of(tester.element(find.byType(CollectionsScreen)));
     await tester.tap(find.text('我的列表'));
+    expect(navigator.canPop(), isTrue);
+    navigator.pop();
     await tester.pumpAndSettle();
     expect(find.text('尚未登录'), findsOneWidget);
     expect(tester.takeException(), isNull);

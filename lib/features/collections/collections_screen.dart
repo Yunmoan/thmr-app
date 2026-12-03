@@ -15,6 +15,7 @@ import '../../core/theme/thmr_theme.dart';
 import '../../shared/widgets/focus_outline.dart';
 import '../../shared/widgets/thmr_panel.dart';
 import '../../shared/widgets/network_notice.dart';
+import '../account/login_flow.dart';
 import 'collection_detail.dart';
 import 'shared_collection_screen.dart';
 import 'yesterday_playlist.dart';
@@ -29,6 +30,13 @@ class CollectionsScreen extends ConsumerStatefulWidget {
 
 class _CollectionsScreenState extends ConsumerState<CollectionsScreen> {
   bool? _showYesterday;
+
+  Future<void> _selectOverview(bool yesterday) async {
+    setState(() => _showYesterday = yesterday);
+    if (!yesterday && !ref.read(authProvider).signedIn) {
+      await showAccountLogin(context, ref);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -78,13 +86,17 @@ class _CollectionsScreenState extends ConsumerState<CollectionsScreen> {
               selected: {showYesterday},
               showSelectedIcon: false,
               onSelectionChanged: (selection) =>
-                  setState(() => _showYesterday = selection.single),
+                  _selectOverview(selection.single),
             ),
             const SizedBox(height: 12),
             if (showYesterday)
               const Expanded(child: YesterdayPlaylist())
+            else if (!auth.initialized)
+              const Expanded(child: TrackListSkeleton())
             else if (!auth.signedIn)
-              const Expanded(child: _SignedOutHint())
+              Expanded(
+                  child: _SignedOutHint(
+                      onSignIn: () => showAccountLogin(context, ref)))
             else
               Expanded(
                 child: collections.when(
@@ -248,7 +260,9 @@ class _CollectionsScreenState extends ConsumerState<CollectionsScreen> {
 
 /// 未登录引导。
 class _SignedOutHint extends StatelessWidget {
-  const _SignedOutHint();
+  const _SignedOutHint({required this.onSignIn});
+
+  final VoidCallback onSignIn;
 
   @override
   Widget build(BuildContext context) {
@@ -280,6 +294,8 @@ class _SignedOutHint extends StatelessWidget {
                   .textTheme
                   .bodyMedium
                   ?.copyWith(color: tokens.mutedInk)),
+          const SizedBox(height: 8),
+          TextButton(onPressed: onSignIn, child: const Text('登录')),
         ],
       ),
     );

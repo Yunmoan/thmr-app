@@ -20,6 +20,7 @@ import '../../shared/widgets/player_dock_bar.dart';
 import '../../shared/widgets/persistent_tab_page.dart';
 import '../../shared/widgets/focus_outline.dart';
 import '../account/account_screen.dart';
+import '../account/login_flow.dart';
 import '../../core/theme/thmr_theme.dart';
 import '../collections/collections_screen.dart';
 import '../library/library_screen.dart';
@@ -322,8 +323,11 @@ class _HomeShellState extends ConsumerState<HomeShell> with WindowListener {
     final index = ref.watch(appTabProvider);
     ref.listen(appTabProvider, (_, next) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && !ref.read(miniPlayerProvider)) {
+        if (mounted && _index == next && !ref.read(miniPlayerProvider)) {
           _pageFocus[next].requestFocus();
+          if (next == 1 && ModalRoute.of(context)?.isCurrent == true) {
+            unawaited(showAccountLogin(context, ref));
+          }
         }
       });
     });

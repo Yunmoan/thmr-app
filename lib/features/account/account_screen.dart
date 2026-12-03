@@ -18,7 +18,7 @@ import '../../core/update/app_update.dart';
 import '../../shared/widgets/thmr_panel.dart';
 import '../../shared/widgets/input_help.dart';
 import 'about_panel.dart';
-import 'login_screen.dart';
+import 'login_flow.dart';
 import 'update_panel.dart';
 import 'radio_source_panel.dart';
 import '../diagnostics/diagnostics_screen.dart';
@@ -59,45 +59,6 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
         .setAppearance(targetMode, targetAccent);
   }
 
-  /// 登录成功时，此页面仍处于挂载状态，其未登录卡片会直接被账号内容替换。
-  Future<void> _login(BuildContext context, WidgetRef ref) async {
-    final token = await Navigator.of(context).push<String>(
-      MaterialPageRoute(builder: (_) => const LoginScreen()),
-    );
-    if (token == null || token.isEmpty) return;
-    try {
-      await ref.read(authProvider.notifier).signInWithToken(token);
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showThmrSnackBar(
-          context, const SnackBar(content: Text('登录成功,欢迎回到幻想乡')));
-      final user = ref.read(authProvider).user;
-      if (user?.needsNickname == true) {
-        await showThmrDialog<void>(
-          animationStyle: ThmrMotion.style(context),
-          context: context,
-          barrierDismissible: false,
-          builder: (dialogContext) => AlertDialog(
-            title: const Text('设置昵称'),
-            content: const Text('首次登录需要设置一个昵称(2–64 字符)。'),
-            actions: [
-              FilledButton(
-                onPressed: () => Navigator.of(dialogContext).pop(),
-                child: const Text('去设置'),
-              ),
-            ],
-          ),
-        );
-        if (context.mounted && ref.read(authProvider).user != null) {
-          await _editNickname(context, ref, '');
-        }
-      }
-    } catch (e) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showThmrSnackBar(
-          context, const SnackBar(content: Text('登录状态校验失败,请重试')));
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final auth = ref.watch(authProvider);
@@ -119,7 +80,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
           ThmrPanel(
             child: auth.signedIn
                 ? _SignedInBody(auth: auth)
-                : _SignedOutBody(onLogin: () => _login(context, ref)),
+                : _SignedOutBody(onLogin: () => showAccountLogin(context, ref)),
           ),
           const SizedBox(height: 18),
           // 外观
@@ -659,7 +620,7 @@ class _SignedOutBody extends ConsumerWidget {
         SizedBox(
           width: double.infinity,
           child: FilledButton.icon(
-            onPressed: auth.loggingIn ? null : onLogin,
+            onPressed: auth.initialized && !auth.loggingIn ? onLogin : null,
             icon: const Icon(Icons.login_rounded, size: 18),
             label: const Text('使用 Natayark 账号登录'),
           ),
@@ -696,67 +657,6 @@ String _accentLabel(AccentTheme t) => switch (t) {
       AccentTheme.renko => '莲子 · 星轨',
       AccentTheme.yuka => '幽香 · 苔绿',
     };
-
-/// 设置和首次登录流程共用的昵称编辑弹窗。
-Future<void> _editNickname(
-    BuildContext context, WidgetRef ref, String current) async {
-  final controller = TextEditingController(text: current);
-  var ok = false;
-  while (true) {
-    if (!context.mounted) return;
-    final submitted = await showThmrDialog<bool>(
-      animationStyle: ThmrMotion.style(context),
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => AlertDialog(
-        title: const Text('设置昵称'),
-        content: FocusOutline(
-            child: TextField(
-          controller: controller,
-          autofocus: true,
-          maxLength: 64,
-          style: Theme.of(context)
-              .textTheme
-              .bodyLarge
-              ?.copyWith(color: Theme.of(context).thmr.ink),
-          decoration:
-              const InputDecoration(labelText: '昵称(2–64 字符)', counterText: ''),
-          onSubmitted: (_) => Navigator.pop(context, true),
-        )),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('取消')),
-          FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('保存')),
-        ],
-      ),
-    );
-    if (submitted != true) return;
-    final name = controller.text.trim();
-    if (name.length < 2) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showThmrSnackBar(
-          context, const SnackBar(content: Text('昵称至少 2 个字符')));
-      continue;
-    }
-    try {
-      await ref.read(authProvider.notifier).setNickname(name);
-      ok = true;
-    } catch (e) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showThmrSnackBar(
-          context, const SnackBar(content: Text('保存失败,昵称可能包含违规内容')));
-      continue;
-    }
-    if (ok && context.mounted) {
-      ScaffoldMessenger.of(context)
-          .showThmrSnackBar(context, const SnackBar(content: Text('昵称已更新')));
-    }
-    return;
-  }
-}
 
 class _SignedInBody extends ConsumerWidget {
   const _SignedInBody({required this.auth});
@@ -809,7 +709,7 @@ class _SignedInBody extends ConsumerWidget {
         Row(
           children: [
             TextButton.icon(
-              onPressed: () => _editNickname(context, ref, user.nickname),
+              onPressed: () => editAccountNickname(context, ref, user.nickname),
               icon: const Icon(Icons.edit_outlined, size: 16),
               label: const Text('改昵称'),
             ),
