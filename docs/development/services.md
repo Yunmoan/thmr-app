@@ -33,7 +33,9 @@ Radio 线路与测速策略在 [`radio_sources.dart`](../../lib/core/network/rad
 ## 修改接口时核对的约定
 
 - 放送元数据定时轮询，并按 `expectedEndMs` 安排换曲时的刷新。前台音频播放、系统媒体键和码率切换都通过同一个播放控制器。
-- 内嵌登录优先使用回环回调。客户端从 WebView 读取候选 Cookie，逐个向 `/api/auth/me` 验证，接受有效会话后用安全存储持久化，业务请求使用 Bearer。Linux 使用网页版入口。Windows WebView 依赖见 [安装说明](../user/install.md)。
+- 内嵌登录优先使用回环回调。客户端从 WebView 读取候选 Cookie，逐个向 `/api/auth/me` 验证。业务请求使用 Bearer。
+- 系统浏览器授权通过回环回调交付一次性授权码，客户端使用本次登录的验证值换取会话。部署浏览器登录时，THMR 业务服务需要提供 `GET /api/auth/desktop/login` 和 `POST /api/auth/desktop/exchange`。 [安装说明](../user/install.md)
+- 客户端通过系统安全存储持久化会话。Linux 的安全存储不可用时，会话可在当前进程中使用。
 - 收藏列表中位置最靠前的一项用作默认收藏夹，重复收藏按幂等操作处理。昨日歌单保留接口顺序与重复播放，`playedAtMs` 转为北京时间显示，缺失时显示「播放时间未记录」。
 
 联调时优先运行 [API 测试与诊断工具](verification.md)。

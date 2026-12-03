@@ -22,7 +22,7 @@
   <a href="https://github.com/Yunmoan/thmr-app/actions/workflows/build.yml"><img src="https://github.com/Yunmoan/thmr-app/actions/workflows/build.yml/badge.svg" alt="桌面端与 Android 构建状态"></a>
   <a href="https://github.com/Yunmoan/thmr-app/actions/workflows/ios.yml"><img src="https://github.com/Yunmoan/thmr-app/actions/workflows/ios.yml/badge.svg" alt="iOS 构建状态"></a>
   <a href="https://flutter.dev"><img src="https://img.shields.io/badge/Flutter-3.47.5-02569B?logo=flutter&logoColor=white" alt="Flutter 3.47.5"></a>
-  <img src="https://img.shields.io/badge/version-0.2.1-e2455a" alt="版本 0.2.1">
+  <img src="https://img.shields.io/badge/version-0.2.2-e2455a" alt="版本 0.2.2">
 </p>
 
 ## 关于 THMR
@@ -90,7 +90,7 @@
 
 | 平台 | 版本 / 架构 | 分发包 | 启动与环境说明 |
 | --- | --- | --- | --- |
-| **Windows** | x64 | `thmr-app-windows-x64.zip` | 解压后运行 `thmr_app.exe`，内嵌登录依赖 WebView2 Runtime（Windows 11 自带） |
+| **Windows** | x64 | `thmr-app-windows-x64.zip` | 解压后运行 `thmr_app.exe`。缺少 WebView2 运行时时会打开系统浏览器登录 |
 | **macOS** | 12+，Universal | `thmr-app-macos-universal.dmg` | 兼容 Intel 与 Apple Silicon，拖入 `Applications` 后启动（签名与公证视发布配置而定） |
 | **Linux** | x64 | `thmr-app-linux-x64.tar.gz` | 主要适配 Ubuntu 24.04，执行 `bundle/thmr` 启动，需具备 GTK、libmpv 等运行库 |
 | **Android** | APK | `thmr-app-android.apk` | 下载后通过系统安装器直接安装 |
@@ -99,7 +99,7 @@
 ### 上手指南
 
 1. **直接开听**：打开客户端后点播放即可收听，无需账号。「收听 / 曲库 / 收藏 / 我的」在窄窗口显示于底栏，在宽窗口显示于侧栏。
-2. **按需登录**：需要搜索曲库、管理收藏夹或参与切歌投票时，在「我的」中登录。Linux 上的登录入口会打开网页版，这些功能可在网页中使用。
+2. **按需登录**。在「我的」中登录，或点击需要账号的功能进入登录页。Linux 通过系统浏览器授权，完成后可回到客户端使用曲库、收藏或投票。
 3. **切换线路与诊断**：遇到网络波动或希望切换播放源，前往「我的 → 播放与网络」。
 4. **定制大屏幕**：前往「我的 → 外观 → 大屏幕模式 Beta 配置」调整动效与小组件；桌面端按 `F1` 查看键位说明，按 `F11` 一键进入大屏幕。
 
@@ -146,7 +146,7 @@ fvm flutter test --no-pub
 | **音频播放** | media_kit | 基于 libmpv 播放直播流，切换码率时连接新的直播流 |
 | **媒体会话** | audio_service · audio_session | Android 和 iOS 的后台播放、系统媒体会话与音频焦点管理 |
 | **桌面原生集成** | window_manager · tray_manager · smtc_windows | 自绘标题栏、系统托盘与 Windows SMTC 接入 |
-| **身份认证** | flutter_inappwebview | 承载 Natayark OAuth 内嵌登录（Linux 走外部浏览器入口） |
+| **身份认证** | flutter_inappwebview · url_launcher | Natayark OAuth 内嵌登录和系统浏览器登录 |
 | **安全存储** | flutter_secure_storage | 加密持久化保存会话 Token |
 | **外设输入** | gamepads | 游戏手柄焦点导航与快捷播控 |
 | **原生音频频谱** | C++ · Java · minimp3 | WASAPI 音频采样、原生解码与实时 FFT 计算 |

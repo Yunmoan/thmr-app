@@ -1,7 +1,7 @@
 name: thmr_app
 description: "东方音乐电台 THMR Flutter 客户端"
 publish_to: "none"
-version: 0.2.1+1
+version: 0.2.2+1
 
 environment:
   sdk: ">=3.5.0 <4.0.0"
@@ -36,7 +36,7 @@ dependencies:
   # 系统分享(收藏夹链接)
   share_plus: ^10.0.0
 
-  # 桌面窗口控制，Windows 另使用自绘标题栏。
+  # 桌面窗口控制，由 Flutter 绘制共用的桌面标题栏。
   window_manager: ^0.4.3
   screen_retriever: ^0.2.2
 
@@ -48,7 +48,7 @@ dependencies:
   flutter_rust_bridge: 2.11.1
   tray_manager: ^0.3.0
 
-  # Natayark OAuth 登录的 WebView。Windows 需要 WebView2 运行时。
+  # Natayark OAuth 内嵌登录。Linux 和缺少 WebView2 的 Windows 使用系统浏览器。
   flutter_inappwebview: ^6.1.5
   url_launcher: ^6.3.2
   package_info_plus: ^8.3.1
