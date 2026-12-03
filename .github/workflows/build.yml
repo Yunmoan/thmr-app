@@ -455,7 +455,10 @@ jobs:
           PY
 
   ios_testflight:
-    if: github.ref_type == 'tag' && needs.validate.outputs.prerelease == 'false'
+    if: >-
+      github.ref_type == 'tag' &&
+      needs.validate.outputs.prerelease == 'false' &&
+      vars.THMR_MANUAL_TESTFLIGHT_TAG != github.ref_name
     needs: [validate, release]
     runs-on: ubuntu-latest
     permissions:
