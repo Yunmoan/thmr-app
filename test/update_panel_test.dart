@@ -310,12 +310,13 @@ void main() {
     expect(tester.takeException(), isNull);
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
-  testWidgets('Linux login explains unsupported WebView without invoking it',
-      (tester) async {
+  testWidgets('Linux login presents the system browser flow', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: LoginScreen()));
-    await tester.pumpAndSettle();
-    expect(find.text('Linux 暂不支持内置登录'), findsOneWidget);
-    expect(find.text('打开网页版'), findsOneWidget);
+    await tester.pump();
+    expect(find.text('登录'), findsOneWidget);
+    expect(find.byIcon(Icons.open_in_browser_rounded), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 1));
     expect(tester.takeException(), isNull);
   }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
 }

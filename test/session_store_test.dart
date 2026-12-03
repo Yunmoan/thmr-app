@@ -1,8 +1,14 @@
 import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, debugDefaultTargetPlatformOverride;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:thmr_app/core/api/thmr_api.dart';
+import 'package:thmr_app/core/models/models.dart';
+import 'package:thmr_app/core/state/auth_provider.dart';
 import 'package:thmr_app/core/state/session_store.dart';
 
 class _LostWrite extends FlutterSecureStorage {
@@ -19,7 +25,39 @@ class _LostWrite extends FlutterSecureStorage {
   }) async {}
 }
 
+class _AuthenticatedApi extends ThmrApi {
+  @override
+  Future<ThmrUser?> me() async => ThmrUser.fromJson({'id': 'account'});
+
+  @override
+  Future<void> logout() async {}
+}
+
 void main() {
+  test(
+      'Linux can sign in without a writable keyring and never stores the token in preferences',
+      () async {
+    final previousPlatform = debugDefaultTargetPlatformOverride;
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    addTearDown(() => debugDefaultTargetPlatformOverride = previousPlatform);
+    SharedPreferences.setMockInitialValues({});
+    final api = _AuthenticatedApi();
+    final container = ProviderContainer(overrides: [
+      authProvider.overrideWith((ref) => AuthController(
+          client: api, store: SessionStore(storage: _LostWrite()))),
+    ]);
+    final auth = container.read(authProvider.notifier);
+    addTearDown(api.close);
+    addTearDown(container.dispose);
+
+    await auth.signInWithToken('memory-session');
+    expect(container.read(authProvider).signedIn, isTrue);
+    expect(container.read(authProvider).sessionPersistent, isFalse);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getKeys(), isEmpty);
+    await auth.logout();
+    expect(container.read(authProvider).signedIn, isFalse);
+  });
   const store = SessionStore();
   final legacy = {
     'thmr_session_token': 'legacy-token',
