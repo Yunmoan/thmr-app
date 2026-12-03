@@ -1,4 +1,4 @@
-// Windows 自绘标题栏，原生标题栏通过 window_manager 隐藏。
+// Windows 与 Linux 共用的自绘标题栏。
 
 import 'package:flutter/material.dart';
 import 'package:window_manager/window_manager.dart';
@@ -35,14 +35,20 @@ class DesktopTitleBar extends StatelessWidget {
                         width: 22, height: 22),
                   ),
                   const SizedBox(width: 9),
-                  Text(
-                    '东方音乐电台 THMR',
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: tokens.mutedInk,
-                          fontWeight: FontWeight.w600,
-                        ),
+                  Expanded(
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        '东方音乐电台 THMR',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                              color: tokens.mutedInk,
+                              fontWeight: FontWeight.w600,
+                            ),
+                      ),
+                    ),
                   ),
-                  const Spacer(),
                 ],
               ),
             ),

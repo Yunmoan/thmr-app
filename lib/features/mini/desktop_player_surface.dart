@@ -7,15 +7,17 @@ import '../../shared/widgets/thmr_background.dart';
 import 'mini_player.dart';
 import '../large_screen/large_screen_controller.dart';
 
-/// 同一原生窗口为主界面和带动画的迷你播放器保留固定位置。窗口的显示时机由原生切换流程控制。
+/// 桌面窗口共用自绘标题栏。支持迷你播放器时保留主界面的尺寸和滚动位置。
 class DesktopPlayerSurface extends ConsumerStatefulWidget {
   const DesktopPlayerSurface({
     super.key,
     required this.child,
+    this.enableMiniPlayer = true,
     this.miniPlayer = const MiniPlayerWindow(),
   });
 
   final Widget child;
+  final bool enableMiniPlayer;
   final Widget miniPlayer;
 
   @override
@@ -28,12 +30,30 @@ class _DesktopPlayerSurfaceState extends ConsumerState<DesktopPlayerSurface> {
 
   @override
   Widget build(BuildContext context) {
-    final mini = ref.watch(miniPlayerProvider);
+    final mini = widget.enableMiniPlayer && ref.watch(miniPlayerProvider);
     final transition = ref.watch(desktopWindowTransitionProvider);
     final miniBusy = transition == DesktopWindowTransition.miniPlayer;
     final (large, inPlace) = ref.watch(
         largeScreenProvider.select((s) => (s.active, s.switchingInPlace)));
     final showOrdinary = !mini && (!large || inPlace);
+    final titleBar = showOrdinary
+        ? Align(
+            key: const ValueKey('desktop-title-bar'),
+            alignment: Alignment.topCenter,
+            child: ExcludeFocus(
+              excluding: transition != null,
+              child: IgnorePointer(
+                ignoring: transition != null,
+                child: DesktopTitleBar(
+                  onMini: widget.enableMiniPlayer
+                      ? () =>
+                          enterMiniMode(ref, MediaQuery.textScalerOf(context))
+                      : null,
+                ),
+              ),
+            ),
+          )
+        : null;
     return ExcludeFocus(
       excluding: miniBusy,
       child: IgnorePointer(
@@ -43,20 +63,7 @@ class _DesktopPlayerSurfaceState extends ConsumerState<DesktopPlayerSurface> {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              if (showOrdinary)
-                Align(
-                  alignment: Alignment.topCenter,
-                  child: ExcludeFocus(
-                    excluding: transition != null,
-                    child: IgnorePointer(
-                      ignoring: transition != null,
-                      child: DesktopTitleBar(
-                        onMini: () => enterMiniMode(
-                            ref, MediaQuery.textScalerOf(context)),
-                      ),
-                    ),
-                  ),
-                ),
+              if (inPlace && titleBar != null) titleBar,
               Padding(
                 key: const ValueKey('desktop-navigator'),
                 // 窗口内切换时，大屏覆盖标题栏，普通页面仍保留自己的顶部间距。
@@ -88,6 +95,8 @@ class _DesktopPlayerSurfaceState extends ConsumerState<DesktopPlayerSurface> {
                   }),
                 ),
               ),
+              // 普通页面中，标题栏的无障碍节点应位于路由的语义遮罩之外。
+              if (!inPlace && titleBar != null) titleBar,
               if (mini) MiniPlayerTransition(child: widget.miniPlayer),
             ],
           ),

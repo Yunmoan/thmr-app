@@ -1,6 +1,4 @@
-import 'dart:io' show Platform;
-
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -48,7 +46,10 @@ class ThmrApp extends ConsumerWidget {
       // Windows 迷你模式保留主界面的挂载状态和原尺寸，切回时可恢复标签页与滚动位置。
       builder: (context, child) {
         final navigator = child ?? const SizedBox.expand();
-        final windows = !kIsWeb && Platform.isWindows;
+        final platform = defaultTargetPlatform;
+        final windows = !kIsWeb && platform == TargetPlatform.windows;
+        final customFrame =
+            windows || (!kIsWeb && platform == TargetPlatform.linux);
         final mini = windows && ref.watch(miniPlayerProvider);
         final large = ref.watch(largeScreenProvider.select((s) => s.active));
         return AppInput(
@@ -57,13 +58,16 @@ class ThmrApp extends ConsumerWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                if (windows)
-                  DesktopPlayerSurface(child: navigator)
+                if (customFrame)
+                  DesktopPlayerSurface(
+                    enableMiniPlayer: windows,
+                    child: navigator,
+                  )
                 else
                   ThmrBackground(visible: !large, child: navigator),
                 if (!mini)
                   Positioned(
-                    top: windows && !large
+                    top: customFrame && !large
                         ? DesktopTitleBar.height
                         : MediaQuery.viewPaddingOf(context).top,
                     left: 0,

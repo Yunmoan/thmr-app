@@ -22,8 +22,7 @@ String desktopTrayActionLabel({required bool available}) {
   return available ? '最小化到托盘' : '最小化到任务栏';
 }
 
-/// Linux 窗口装饰、初始位置与尺寸、首帧显示由 GTK 管理。初始化 window_manager 时需保留 GTK 的
-/// 原生标题栏。
+/// Linux 由 GTK 提供边框、初始尺寸及首帧显示，自绘标题栏由 Flutter 渲染。
 Future<void> initializeDesktopWindow({TargetPlatform? platform}) async {
   if (kIsWeb) return;
   switch (platform ?? defaultTargetPlatform) {

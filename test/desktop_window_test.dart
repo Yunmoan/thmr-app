@@ -51,7 +51,8 @@ void main() {
     expect(calls, isEmpty);
   });
 
-  test('Linux initialization preserves GTK decorations and geometry', () async {
+  test('Linux initializes window controls without resetting GTK geometry',
+      () async {
     await initializeDesktopWindow(platform: TargetPlatform.linux);
     expect(calls.map((call) => call.method), ['ensureInitialized']);
   });

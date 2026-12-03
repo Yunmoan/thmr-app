@@ -77,6 +77,41 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('Linux uses the shared title bar above scaled window content',
+      (tester) async {
+    const content = ValueKey('linux-window-content');
+    tester.view.physicalSize = const Size(430, 660);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    container.read(miniPlayerProvider.notifier).state = true;
+    final semantics = tester.ensureSemantics();
+
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: container,
+      child: MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: const TextScaler.linear(2)),
+          child: DesktopPlayerSurface(enableMiniPlayer: false, child: child!),
+        ),
+        home: const SizedBox.expand(key: content),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(tester.getTopLeft(find.byKey(content)).dy, DesktopTitleBar.height);
+    for (final label in ['最小化窗口', '最大化或还原窗口', '关闭窗口']) {
+      expect(find.bySemanticsLabel(label), findsOneWidget);
+    }
+    expect(find.bySemanticsLabel('切换到迷你播放器'), findsNothing);
+    expect(tester.takeException(), isNull);
+    semantics.dispose();
+    await tester.pumpWidget(const SizedBox.shrink());
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
   testWidgets('volume has a visible focus state and handles keyboard repeat',
       (tester) async {
     var value = 50.0;
