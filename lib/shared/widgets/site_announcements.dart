@@ -7,12 +7,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../../core/models/site_announcements.dart';
-import '../../../core/state/auth_provider.dart';
-import '../../../core/theme/thmr_motion.dart';
-import '../../../shared/markdown/markdown_document.dart';
-import '../../../shared/markdown/markdown_view.dart';
-import '../../../shared/widgets/thmr_panel.dart';
+import '../../core/models/site_announcements.dart';
+import '../../core/state/auth_provider.dart';
+import '../../core/theme/thmr_motion.dart';
+import '../markdown/markdown_document.dart';
+import '../markdown/markdown_view.dart';
+import 'thmr_panel.dart';
 
 final siteAnnouncementsProvider =
     FutureProvider.autoDispose<SiteAnnouncements>((ref) {

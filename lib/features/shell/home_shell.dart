@@ -19,6 +19,7 @@ import '../../core/state/radio_source_provider.dart';
 import '../../shared/widgets/player_dock_bar.dart';
 import '../../shared/widgets/persistent_tab_page.dart';
 import '../../shared/widgets/focus_outline.dart';
+import '../../shared/widgets/site_announcements.dart';
 import '../account/account_screen.dart';
 import '../account/login_flow.dart';
 import '../../core/theme/thmr_theme.dart';
@@ -321,6 +322,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WindowListener {
   @override
   Widget build(BuildContext context) {
     final index = ref.watch(appTabProvider);
+    final notices = ref.watch(siteAnnouncementsProvider).valueOrNull;
     ref.listen(appTabProvider, (_, next) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _index == next && !ref.read(miniPlayerProvider)) {
@@ -391,11 +393,26 @@ class _HomeShellState extends ConsumerState<HomeShell> with WindowListener {
               ],
               // 宽窄布局共用同一棵页面树，跨断点时保留搜索、滚动和进行中的请求。
               Expanded(
-                child: Column(
-                  children: [
-                    Expanded(child: stack),
-                    if (wide) dock,
-                  ],
+                child: SafeArea(
+                  bottom: false,
+                  child: Column(
+                    children: [
+                      if (notices != null && notices.hasBanners)
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxHeight: constraints.maxHeight * .4,
+                          ),
+                          child: SingleChildScrollView(
+                            padding: EdgeInsets.fromLTRB(
+                                wide ? 24 : 16, 8, wide ? 24 : 16, 0),
+                            child: SiteAnnouncementBanners(notices: notices),
+                          ),
+                        ),
+                      SiteAnnouncementPopup(notice: notices?.popup),
+                      Expanded(child: stack),
+                      if (wide) dock,
+                    ],
+                  ),
                 ),
               ),
             ],

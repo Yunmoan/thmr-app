@@ -4,8 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:thmr_app/core/models/site_announcements.dart';
 import 'package:thmr_app/core/theme/thmr_theme.dart';
-import 'package:thmr_app/features/listen/widgets/site_announcements.dart';
 import 'package:thmr_app/shared/markdown/markdown_view.dart';
+import 'package:thmr_app/shared/widgets/site_announcements.dart';
 
 void main() {
   test('announcements normalize multiline content and require a popup ID', () {
@@ -90,7 +90,20 @@ void main() {
     expect(find.byType(MarkdownView), findsOneWidget);
     await tester.tap(find.text('知道了'));
     await tester.pumpAndSettle();
+    final preferences = await SharedPreferences.getInstance();
+    expect(preferences.getStringList('thmr-dismissed-announcement-ids'),
+        containsAll(['old', 'new']));
     await tester.pumpWidget(app('later', laterNotice));
+    await tester.pumpAndSettle();
+    expect(find.text('维护通知'), findsOneWidget);
+    await tester.tap(find.text('不再显示此公告'));
+    await tester.tap(find.text('知道了'));
+    await tester.pumpAndSettle();
+    expect(preferences.getStringList('thmr-dismissed-announcement-ids'),
+        isNot(contains('later')));
+    expect(find.byType(AlertDialog), findsNothing);
+
+    await tester.pumpWidget(app('restart-later', laterNotice));
     await tester.pumpAndSettle();
     expect(find.text('维护通知'), findsOneWidget);
     await tester.tap(find.text('知道了'));

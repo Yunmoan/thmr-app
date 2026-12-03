@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:thmr_app/core/api/radio_api.dart';
 import 'package:thmr_app/core/api/thmr_api.dart';
 import 'package:thmr_app/core/models/models.dart';
+import 'package:thmr_app/core/models/site_announcements.dart';
 import 'package:thmr_app/core/state/auth_provider.dart';
 import 'package:thmr_app/core/state/app_providers.dart';
 import 'package:thmr_app/core/platform/linux_tray.dart';
@@ -20,6 +21,7 @@ import 'package:thmr_app/core/state/radio_source_provider.dart';
 import 'package:thmr_app/core/state/station_provider.dart';
 import 'package:thmr_app/core/theme/thmr_colors.dart';
 import 'package:thmr_app/features/shell/home_shell.dart';
+import 'package:thmr_app/shared/widgets/site_announcements.dart';
 
 const _captureKey = ValueKey('bottom-nav-capture');
 
@@ -130,7 +132,9 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   Future<void> mount(WidgetTester tester,
-      {_LibraryApi? library, bool signedIn = true}) async {
+      {_LibraryApi? library,
+      bool signedIn = true,
+      SiteAnnouncements announcements = const SiteAnnouncements()}) async {
     SharedPreferences.setMockInitialValues(
         {if (library != null && signedIn) 'thmr_session_token': 'test'});
     await tester.pumpWidget(ProviderScope(
@@ -153,6 +157,7 @@ void main() {
             RadioSourceController(preference: RadioSourcePreference.source1)),
         radioApiProvider.overrideWithValue(_RadioApi()),
         channelCatalogProvider.overrideWith((ref) async => []),
+        siteAnnouncementsProvider.overrideWith((ref) async => announcements),
         desktopTrayAvailableProvider.overrideWith((ref) => false),
       ],
       child: RepaintBoundary(
@@ -165,6 +170,26 @@ void main() {
     ));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('site announcement stays visible across tabs and window sizes',
+      (tester) async {
+    await mount(tester,
+        announcements: const SiteAnnouncements(
+          header: SiteAnnouncement(title: '站点维护通知', message: '**今晚维护**'),
+        ));
+    expect(find.text('站点维护通知').hitTestable(), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('bottom-nav-item-3')));
+    await tester.pumpAndSettle();
+    expect(find.text('站点维护通知').hitTestable(), findsOneWidget);
+
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(1100, 800));
+    await tester.pumpAndSettle();
+    expect(find.byType(NavigationRail), findsOneWidget);
+    expect(find.text('站点维护通知').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('library search survives resizing during and after the request',
       (tester) async {
