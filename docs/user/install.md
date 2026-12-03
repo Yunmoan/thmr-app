@@ -6,7 +6,7 @@
 
 | 平台 | 获取与安装 |
 | --- | --- |
-| Windows x64 | 解压 `thmr-app-windows-x64.zip`，保留整个目录，运行 `thmr_app.exe`。内嵌登录需要 Microsoft Edge WebView2 运行时。 |
+| Windows x64 | 解压 `thmr-app-windows-x64.zip`，保留整个目录，运行 `thmr_app.exe`。缺少 Microsoft Edge WebView2 运行时时，登录会打开系统浏览器。 |
 | macOS 12+ | 打开 `thmr-app-macos-universal.dmg`，将 THMR 拖到 Applications，再从该目录启动。支持 Intel 和 Apple Silicon。公开分发包的签名与公证取决于发布配置。 |
 | Linux x64 | 解压 `thmr-app-linux-x64.tar.gz`。安装运行库后，通过 `bundle/thmr` 启动。 [Linux 使用说明](linux.md) |
 | Android | 下载 `thmr-app-android.apk`，按系统提示安装。 |

@@ -6,7 +6,7 @@ import '../models/site_announcements.dart';
 import '../models/track_review.dart';
 import 'radio_api.dart';
 
-/// THMR 业务 API。已登录请求使用从 WebView 验证取得的 Bearer 会话。
+/// THMR 业务 API。已登录请求使用验证后的 Bearer 会话。
 class ThmrApi {
   ThmrApi({String? baseUrl}) : _dio = Dio() {
     _dio.options
@@ -20,6 +20,8 @@ class ThmrApi {
   }
 
   final Dio _dio;
+
+  void close() => _dio.close(force: true);
 
   set token(String? value) {
     if (value == null || value.isEmpty) {
@@ -69,7 +71,8 @@ class ThmrApi {
     return ThmrMeta.fromJson(j);
   }
 
-  Future<SiteAnnouncements> siteAnnouncements({CancelToken? cancelToken}) async {
+  Future<SiteAnnouncements> siteAnnouncements(
+      {CancelToken? cancelToken}) async {
     final json = await _getJson('/api/announcements', cancelToken: cancelToken);
     return SiteAnnouncements.fromJson(json);
   }
@@ -123,6 +126,29 @@ class ThmrApi {
   }
 
   // ---- 登录态 ----
+
+  Future<void> checkDesktopLoginAvailable() async {
+    final response = await _dio.head<Object?>('/api/auth/desktop/login',
+        options: Options(
+            followRedirects: false,
+            validateStatus: (status) => status != null));
+    if (response.statusCode != 204) _throwApiError(response);
+  }
+
+  Future<String> exchangeDesktopLoginCode(String code, String verifier) async {
+    final response = await _dio.post<Object?>(
+      '/api/auth/desktop/exchange',
+      data: {'code': code, 'verifier': verifier},
+      options: Options(followRedirects: false),
+    );
+    if (response.statusCode != 200) _throwApiError(response);
+    final data = response.data;
+    final token = data is Map ? data['token'] : null;
+    if (token is! String || token.isEmpty) {
+      throw const FormatException('桌面登录响应缺少会话');
+    }
+    return token;
+  }
 
   Future<ThmrUser?> me() async {
     final r = await _dio.get<Object?>('/api/auth/me');
@@ -275,7 +301,8 @@ class ThmrApi {
     return TrackReview.fromJson(json);
   }
 
-  Future<TrackReview> setTrackRating(TrackIdentity track, TrackRating? rating) async {
+  Future<TrackReview> setTrackRating(
+      TrackIdentity track, TrackRating? rating) async {
     final json = await _requestJson('${_reviewPath(track)}/rating',
         method: 'POST', data: {'rating': rating?.name});
     return TrackReview.fromJson(json);
@@ -286,7 +313,8 @@ class ThmrApi {
     final path = '${_reviewPath(track)}/tags';
     final json = enabled
         ? await _requestJson(path, method: 'POST', data: {'tagId': tagId})
-        : await _requestJson('$path/${Uri.encodeComponent(tagId)}', method: 'DELETE');
+        : await _requestJson('$path/${Uri.encodeComponent(tagId)}',
+            method: 'DELETE');
     return TrackReview.fromJson(json);
   }
 

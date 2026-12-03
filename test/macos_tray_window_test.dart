@@ -163,9 +163,13 @@ void main() {
       'page focus can reach navigation and hidden search stays unfocusable',
       (tester) async {
     await mount(tester);
-    final container =
-        ProviderScope.containerOf(tester.element(find.byType(HomeShell)));
+    final homeContext = tester.element(find.byType(HomeShell));
+    final container = ProviderScope.containerOf(homeContext);
+    final navigator = Navigator.of(homeContext);
     container.read(appTabProvider.notifier).state = 1;
+    await tester.pump();
+    expect(navigator.canPop(), isTrue);
+    navigator.pop();
     await tester.pumpAndSettle();
     final search = container.read(librarySearchFocusProvider);
     search.requestFocus();

@@ -7,7 +7,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/radio_api.dart';
-import '../../../core/input/app_commands.dart';
 import '../../../core/models/models.dart';
 import '../../../core/player/playback_controller.dart';
 import '../../../core/player/spectrum.dart'
@@ -24,6 +23,7 @@ import '../../../shared/widgets/volume_slider.dart';
 import '../../../shared/widgets/focus_outline.dart';
 import '../../../shared/widgets/volume_wheel_control.dart';
 import '../../large_screen/large_screen_button.dart';
+import '../../account/login_flow.dart';
 import '../../track/track_details.dart';
 import '../../track/track_review_panel.dart';
 import 'bitrate_row.dart';
@@ -62,8 +62,7 @@ class _NowPlayingPanelState extends ConsumerState<NowPlayingPanel> {
   Future<void> _toggleFavorite(CurrentTrack cur) async {
     final auth = ref.read(authProvider);
     if (!auth.signedIn) {
-      ScaffoldMessenger.of(context).showThmrSnackBar(
-          context, const SnackBar(content: Text('登录后即可收藏曲目,在「我的」页登录')));
+      await showAccountLogin(context, ref);
       return;
     }
     final api = ref.read(authProvider.notifier).api;
@@ -83,7 +82,9 @@ class _NowPlayingPanelState extends ConsumerState<NowPlayingPanel> {
           defaultCid = fs.collections.first.collectionId;
         } else {
           final cols = await api.collections();
-          if (!mounted) return;
+          if (!mounted || ref.read(authProvider).user?.id != auth.user?.id) {
+            return;
+          }
           if (cols.isEmpty) {
             ScaffoldMessenger.of(context).showThmrSnackBar(
               context,
@@ -102,8 +103,7 @@ class _NowPlayingPanelState extends ConsumerState<NowPlayingPanel> {
         ScaffoldMessenger.of(context).showThmrSnackBar(
             context, const SnackBar(content: Text('这首已经在收藏夹里了')));
       } else if (e.statusCode == 401) {
-        ScaffoldMessenger.of(context).showThmrSnackBar(
-            context, const SnackBar(content: Text('登录已过期,请重新登录')));
+        await showAccountLogin(context, ref, force: true);
       } else {
         ScaffoldMessenger.of(context).showThmrSnackBar(
             context, SnackBar(content: Text('操作失败:${e.message}')));
@@ -135,7 +135,9 @@ class _NowPlayingPanelState extends ConsumerState<NowPlayingPanel> {
               child: NowPlayingTrackInfo(
             cur: cur,
             favorited: favorited,
-            onFavorite: cur == null ? null : () => _toggleFavorite(cur),
+            onFavorite: cur == null || widget.switching
+                ? null
+                : () => _toggleFavorite(cur),
             onDetails: cur == null
                 ? null
                 : () => showTrackDetails(
@@ -156,7 +158,6 @@ class _NowPlayingPanelState extends ConsumerState<NowPlayingPanel> {
                       stationId: widget.status.station.id,
                       trackId: cur.trackId,
                     ),
-                    onSignIn: () => ref.read(appTabProvider.notifier).state = 3,
                     compact: true,
                   ),
           )),
@@ -399,8 +400,7 @@ class NowPlayingTrackInfo extends ConsumerWidget {
               ),
             ),
             _TextAction(label: '反馈', onTap: onFeedback),
-            if (onDetails != null)
-              _TextAction(label: '详情', onTap: onDetails),
+            if (onDetails != null) _TextAction(label: '详情', onTap: onDetails),
             _TextAction(
               label: '复制信息',
               onTap: cur == null ? null : () => _copyTrackInfo(context),

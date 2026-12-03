@@ -270,6 +270,11 @@ void main() {
             expect(tester.getRect(queueHeader), queueRect);
             if (showVote) {
               expect(tester.getRect(find.byType(VotePanel)), voteRect);
+              final loginButton = find.descendant(
+                  of: find.byType(VotePanel),
+                  matching: find.byType(FilledButton));
+              expect(
+                  tester.widget<FilledButton>(loginButton).onPressed, isNull);
             }
             expect(container.read(streamUrlProvider), isNull);
           }
@@ -294,7 +299,8 @@ void main() {
               final button = find.descendant(
                   of: find.byType(VotePanel),
                   matching: find.byType(FilledButton));
-              expect(tester.widget<FilledButton>(button).onPressed, isNull);
+              expect(tester.widget<FilledButton>(button).onPressed, isNotNull,
+                  reason: 'Guests may sign in while the vote round loads');
               expect(
                   find.descendant(
                       of: find.byType(VotePanel),

@@ -23,7 +23,8 @@ final siteAnnouncementsProvider =
 });
 
 final _seenPopupIds = Provider((ref) => <String>{});
-const _dismissedPopupKey = 'thmr-dismissed-announcement';
+const _legacyDismissedPopupKey = 'thmr-dismissed-announcement';
+const _dismissedPopupIdsKey = 'thmr-dismissed-announcement-ids';
 
 class SiteAnnouncementBanners extends StatelessWidget {
   const SiteAnnouncementBanners({super.key, required this.notices});
@@ -272,21 +273,27 @@ class _SiteAnnouncementPopupState extends ConsumerState<SiteAnnouncementPopup> {
     _handling = true;
     try {
       SharedPreferences? preferences;
+      final dismissed = <String>{};
       try {
         preferences = await SharedPreferences.getInstance();
+        dismissed
+            .addAll(preferences.getStringList(_dismissedPopupIdsKey) ?? []);
+        final legacyId = preferences.getString(_legacyDismissedPopupKey);
+        if (legacyId != null) dismissed.add(legacyId);
       } catch (_) {
         // 本地偏好不可访问时，仍可在本次会话中查看和关闭公告。
       }
       if (!mounted || !_canShow || widget.notice?.id != notice.id) return;
       seen.add(notice.id);
-      if (preferences?.getString(_dismissedPopupKey) == notice.id) return;
+      if (dismissed.contains(notice.id)) return;
       final remember = await showThmrDialog<bool>(
         context: context,
         builder: (_) => _NoticeDialog(notice: notice, rememberChoice: true),
       );
       if (remember == true) {
         try {
-          await preferences?.setString(_dismissedPopupKey, notice.id);
+          await preferences
+              ?.setStringList(_dismissedPopupIdsKey, [...dismissed, notice.id]);
         } catch (_) {
           // 关闭记录已保留到本次会话结束。
         }

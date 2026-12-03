@@ -129,9 +129,10 @@ class _LibraryApi extends ThmrApi {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  Future<void> mount(WidgetTester tester, {_LibraryApi? library}) async {
+  Future<void> mount(WidgetTester tester,
+      {_LibraryApi? library, bool signedIn = true}) async {
     SharedPreferences.setMockInitialValues(
-        {if (library != null) 'thmr_session_token': 'test'});
+        {if (library != null && signedIn) 'thmr_session_token': 'test'});
     await tester.pumpWidget(ProviderScope(
       overrides: [
         if (library != null) ...[
@@ -191,8 +192,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets(
-      'library track details can search the album without favoriting',
+  testWidgets('library track details can search the album without favoriting',
       (tester) async {
     final api = _LibraryApi()..finishSearch();
     await mount(tester, library: api);
@@ -278,6 +278,7 @@ void main() {
   testWidgets('hovering and pressing a bottom tab leave its appearance intact',
       (tester) async {
     await mount(tester);
+    final navigator = Navigator.of(tester.element(find.byType(HomeShell)));
     final item = find.byKey(const ValueKey('bottom-nav-item-1'));
     final boundary =
         tester.renderObject<RenderRepaintBoundary>(find.byKey(_captureKey));
@@ -308,6 +309,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 120));
     expect((await pixels())!.buffer.asUint8List(), before.buffer.asUint8List());
     await press.up();
+    await tester.pump();
+    expect(navigator.canPop(), isTrue);
+    navigator.pop();
     await tester.pumpAndSettle();
     expect(find.text('曲库搜索需要登录后使用'), findsOneWidget);
 
@@ -317,15 +321,46 @@ void main() {
   testWidgets('bottom navigation still activates from the keyboard',
       (tester) async {
     await mount(tester);
+    final navigator = Navigator.of(tester.element(find.byType(HomeShell)));
     final label = find.text('曲库');
     Focus.of(tester.element(label)).requestFocus();
     await tester.pump();
 
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(navigator.canPop(), isTrue);
+    navigator.pop();
     await tester.pumpAndSettle();
 
     expect(find.text('曲库搜索需要登录后使用'), findsOneWidget);
 
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('guest search continues with the typed query after login',
+      (tester) async {
+    final api = _LibraryApi();
+    await mount(tester, library: api, signedIn: false);
+    final navigator = Navigator.of(tester.element(find.byType(HomeShell)));
+    await tester.tap(find.byKey(const ValueKey('bottom-nav-item-1')));
+    await tester.pump();
+    expect(navigator.canPop(), isTrue);
+    navigator.pop();
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField), '上海');
+    await tester.tap(find.byTooltip('搜索曲库'));
+    expect(navigator.canPop(), isTrue);
+    expect(api.searches, 0);
+    navigator.pop('test-token');
+    await tester.pump();
+    api.finishSearch();
+    await tester.pumpAndSettle();
+
+    expect(api.searches, 1);
+    expect(api.lastQuery, ('上海', LibrarySearchField.all));
+    expect(find.text('搜索结果'), findsOneWidget);
+    expect(find.text('上海'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

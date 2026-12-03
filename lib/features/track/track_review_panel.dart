@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/radio_api.dart';
-import '../../core/input/app_commands.dart';
 import '../../core/models/track_review.dart';
 import '../../core/state/auth_provider.dart';
 import '../../core/state/track_review_provider.dart';
 import '../../core/theme/thmr_motion.dart';
+import '../account/login_flow.dart';
 import 'tag_dialogs.dart';
 import 'track_tag_admin.dart';
 
@@ -14,12 +14,10 @@ class TrackRatingButtons extends ConsumerWidget {
   const TrackRatingButtons({
     super.key,
     required this.track,
-    required this.onSignIn,
     this.compact = false,
   });
 
   final TrackIdentity track;
-  final VoidCallback onSignIn;
   final bool compact;
 
   static Widget placeholder() =>
@@ -38,17 +36,25 @@ class TrackRatingButtons extends ConsumerWidget {
       compact: compact,
       signedIn: auth.signedIn,
       review: review,
-      onRate: review == null || result.isLoading || !auth.initialized
+      onRate: !auth.initialized ||
+              (auth.signedIn && (review == null || result.isLoading))
           ? null
           : (rating) async {
-              if (!auth.signedIn) {
-                onSignIn();
+              if (!ref.read(authProvider).signedIn) {
+                await showAccountLogin(context, ref);
                 return;
               }
               try {
                 await ref.read(provider.notifier).toggleRating(rating);
               } catch (error) {
                 if (!context.mounted) return;
+                if (error is ApiException && error.statusCode == 401) {
+                  if (await showAccountLogin(context, ref, force: true) &&
+                      context.mounted) {
+                    ref.invalidate(provider);
+                  }
+                  return;
+                }
                 ScaffoldMessenger.of(context).showThmrSnackBar(
                   context,
                   SnackBar(
@@ -132,11 +138,6 @@ class _TrackReviewPanelState extends ConsumerState<TrackReviewPanel> {
   String? _message;
   bool _failed = false;
 
-  void _signIn() {
-    ref.read(appTabProvider.notifier).state = 3;
-    Navigator.of(context).popUntil((route) => route.isFirst);
-  }
-
   Future<void> _setTag(TrackTag tag, {required bool enabled}) async {
     final controller = ref.read(trackReviewProvider(widget.track).notifier);
     setState(() => _message = null);
@@ -144,6 +145,12 @@ class _TrackReviewPanelState extends ConsumerState<TrackReviewPanel> {
       await controller.setTag(tag, enabled: enabled);
     } catch (error) {
       if (!mounted) return;
+      if (error is ApiException && error.statusCode == 401) {
+        if (await showAccountLogin(context, ref, force: true) && mounted) {
+          ref.invalidate(trackReviewProvider(widget.track));
+        }
+        return;
+      }
       setState(() {
         _failed = true;
         _message = trackReviewError(error, '标签更新失败，请重试');
@@ -204,7 +211,7 @@ class _TrackReviewPanelState extends ConsumerState<TrackReviewPanel> {
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 8,
             children: [
-              TrackRatingButtons(track: widget.track, onSignIn: _signIn),
+              TrackRatingButtons(track: widget.track),
               if (review.tags.isEmpty)
                 const Text('暂无曲目标签')
               else
@@ -253,7 +260,7 @@ class _TrackReviewPanelState extends ConsumerState<TrackReviewPanel> {
                 )
               else if (auth.initialized)
                 TextButton(
-                  onPressed: _signIn,
+                  onPressed: () => showAccountLogin(context, ref),
                   child: const Text('登录后可添加标签'),
                 ),
             ],

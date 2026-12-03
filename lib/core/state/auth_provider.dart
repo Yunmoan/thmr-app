@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/radio_api.dart';
@@ -11,12 +13,14 @@ import 'session_store.dart';
 class AuthState {
   final bool initialized;
   final ThmrUser? user;
-  final bool loggingIn; // 登录 WebView 进行中
+  final bool loggingIn;
+  final bool sessionPersistent;
 
   const AuthState({
     this.initialized = false,
     this.user,
     this.loggingIn = false,
+    this.sessionPersistent = true,
   });
 
   bool get signedIn => user != null;
@@ -25,11 +29,13 @@ class AuthState {
           {bool? initialized,
           ThmrUser? user,
           bool clearUser = false,
-          bool? loggingIn}) =>
+          bool? loggingIn,
+          bool? sessionPersistent}) =>
       AuthState(
         initialized: initialized ?? this.initialized,
         user: clearUser ? null : (user ?? this.user),
         loggingIn: loggingIn ?? this.loggingIn,
+        sessionPersistent: sessionPersistent ?? this.sessionPersistent,
       );
 }
 
@@ -45,6 +51,18 @@ class AuthController extends StateNotifier<AuthState> {
   final SessionStore _store;
   String? _token;
   late Future<void> _pending;
+
+  Future<void> get ready => _pending;
+
+  bool beginLogin() {
+    if (state.loggingIn) return false;
+    state = state.copyWith(loggingIn: true);
+    return true;
+  }
+
+  void endLogin() {
+    if (mounted) state = state.copyWith(loggingIn: false);
+  }
 
   // 登录、修改资料和退出共用一条写入队列，旧请求不能覆盖新会话。
   Future<void> _enqueue(Future<void> Function() action) {
@@ -84,15 +102,28 @@ class AuthController extends StateNotifier<AuthState> {
     }
   }
 
-  /// 验证 WebView 取得的会话令牌，成功写入安全存储后再更新登录状态。
+  Future<bool> _saveSession(String token, ThmrUser user) async {
+    try {
+      await _store.save(token, user);
+      return true;
+    } catch (_) {
+      if (defaultTargetPlatform != TargetPlatform.linux) rethrow;
+      // 部分 Linux 会话没有可用的 Secret Service，只在进程内保留登录状态。
+      return false;
+    }
+  }
+
+  /// 先验证会话，再保存并发布当前账号。
   Future<void> signInWithToken(String token) => _enqueue(() async {
         api.token = token;
         try {
           final user = await api.me();
           if (user == null) throw ApiException(401, 'authentication required');
-          await _store.save(token, user);
+          final persistent = await _saveSession(token, user);
           _token = token;
-          if (mounted) state = state.copyWith(user: user);
+          if (mounted) {
+            state = state.copyWith(user: user, sessionPersistent: persistent);
+          }
         } finally {
           api.token = _token;
         }
@@ -105,9 +136,16 @@ class AuthController extends StateNotifier<AuthState> {
         } catch (_) {
           // 网络失败也继续清理本地会话。
         }
-        await _store.clear();
-        api.token = _token = null;
-        if (mounted) state = state.copyWith(clearUser: true);
+        try {
+          await _store.clear();
+        } catch (_) {
+          if (defaultTargetPlatform != TargetPlatform.linux) rethrow;
+        } finally {
+          api.token = _token = null;
+          if (mounted) {
+            state = state.copyWith(clearUser: true, sessionPersistent: true);
+          }
+        }
         if (userId != null) await const CollectionCache().clearUser(userId);
       });
 
@@ -115,8 +153,10 @@ class AuthController extends StateNotifier<AuthState> {
         final token = _token;
         if (token == null) throw ApiException(401, 'authentication required');
         final user = await api.updateNickname(nickname);
-        await _store.save(token, user);
-        if (mounted) state = state.copyWith(user: user);
+        final persistent = await _saveSession(token, user);
+        if (mounted) {
+          state = state.copyWith(user: user, sessionPersistent: persistent);
+        }
       });
 }
 

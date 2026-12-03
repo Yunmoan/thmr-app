@@ -5,19 +5,16 @@ import '../../../core/theme/thmr_motion.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/radio_api.dart';
-import '../../../core/input/app_commands.dart';
 import '../../../core/models/models.dart';
 import '../../../core/state/app_providers.dart';
 import '../../../core/state/auth_provider.dart';
 import '../../../core/state/channel_provider.dart';
 import '../../../core/state/station_provider.dart';
 import '../../../core/theme/thmr_theme.dart';
+import '../../account/login_flow.dart';
 
 class VotePanel extends ConsumerStatefulWidget {
-  const VotePanel(
-      {super.key,
-      required this.status,
-      this.switching = false});
+  const VotePanel({super.key, required this.status, this.switching = false});
 
   final StationStatus status;
   final bool switching;
@@ -36,7 +33,8 @@ class _VotePanelState extends ConsumerState<VotePanel> {
     if (!widget.switching) _lastResult = latestResult;
     final result = _lastResult ?? latestResult;
     final vote = result.asData?.value;
-    final signedIn = ref.watch(authProvider.select((auth) => auth.signedIn));
+    final (signedIn, initialized) = ref.watch(
+        authProvider.select((auth) => (auth.signedIn, auth.initialized)));
     final round =
         vote?.matchesTrack(widget.status.station.id, widget.status.current) ==
                 true
@@ -105,8 +103,13 @@ class _VotePanelState extends ConsumerState<VotePanel> {
       final button = SizedBox(
           width: buttonWidth,
           child: FilledButton.tonal(
-            onPressed: !widget.switching && pendingLabel == null && canVote
-                ? () => _submit(vote!)
+            onPressed: !widget.switching &&
+                    pendingLabel == null &&
+                    initialized &&
+                    (!signedIn || canVote)
+                ? signedIn
+                    ? () => _submit(vote!)
+                    : () => showAccountLogin(context, ref)
                 : null,
             style: FilledButton.styleFrom(textStyle: labelStyle),
             child: Semantics(
@@ -172,7 +175,7 @@ class _VotePanelState extends ConsumerState<VotePanel> {
     if (_pendingLabel != null) return;
     final userId = ref.read(authProvider).user?.id;
     if (userId == null) {
-      ref.read(appTabProvider.notifier).state = 3;
+      await showAccountLogin(context, ref);
       return;
     }
 
@@ -227,8 +230,10 @@ class _VotePanelState extends ConsumerState<VotePanel> {
       if (error.statusCode == 409) {
         _notify('投票轮次已更新，请确认后重试');
         unawaited(ref.read(stationProvider.notifier).refresh());
+      } else if (error.statusCode == 401) {
+        await showAccountLogin(context, ref, force: true);
       } else {
-        _notify(error.statusCode == 401 ? '登录已过期，请在「我的」页重新登录' : failure);
+        _notify(failure);
       }
     } catch (_) {
       if (mounted && _sameSession(stationId, userId)) {
