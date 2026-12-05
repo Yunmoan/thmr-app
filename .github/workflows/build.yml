@@ -219,11 +219,15 @@ jobs:
           --dart-define=THMR_UPDATE_API_URL=${{ env.UPDATE_API_URL }}
           --dart-define=THMR_UPDATE_PUBLIC_KEY=${{ env.UPDATE_PUBLIC_KEY }}
       - name: Verify the custom title bar in AppKit
-        run: >-
-          xcodebuild test -quiet -workspace macos/Runner.xcworkspace -scheme Runner
-          -configuration Release -destination "platform=macOS,arch=arm64"
-          -derivedDataPath build/macos -parallel-testing-enabled NO
-          -only-testing:RunnerTests "ARCHS=arm64 x86_64" ONLY_ACTIVE_ARCH=NO
+        run: |
+          # Xcode 会把 XCTest 组件写入测试宿主，测试产物必须使用独立目录。
+          test_build_dir="$RUNNER_TEMP/thmr-macos-tests"
+          xcodebuild test -quiet -workspace macos/Runner.xcworkspace -scheme Runner \
+            -configuration Release -destination "platform=macOS,arch=arm64" \
+            -derivedDataPath "$test_build_dir" -parallel-testing-enabled NO \
+            "OBJROOT=$test_build_dir/Build/Intermediates.noindex" \
+            "SYMROOT=$test_build_dir/Build/Products" \
+            -only-testing:RunnerTests "ARCHS=arm64 x86_64" ONLY_ACTIVE_ARCH=NO
       - name: Check the universal app identity before distribution signing
         env:
           CLIENT_VERSION: ${{ needs.validate.outputs.macos_version }}

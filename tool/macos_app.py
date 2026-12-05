@@ -42,7 +42,18 @@ def validate_entitlements(entitlements):
             raise ValueError(f"Invalid distribution entitlement: {key}")
 
 
+def validate_no_test_products(app):
+    for path in app.rglob("*"):
+        name = path.name
+        if (name.endswith((".xctest", ".xctest.dSYM"))
+                or name in {"Testing.framework", "XCUIAutomation.framework", "XCUnit.framework"}
+                or (name.startswith("XCT") and name.endswith(".framework"))
+                or (name.startswith("libXCTest") and name.endswith(".dylib"))):
+            raise ValueError(f"Test product in distribution app: {path.relative_to(app)}")
+
+
 def sign_app(app, identity="-", keychain=None):
+    validate_no_test_products(app)
     entitlements = Path("macos/Runner/Release.entitlements")
     validate_entitlements(plistlib.loads(entitlements.read_bytes()))
     options = ["--force", "--sign", identity]
@@ -67,6 +78,7 @@ def sign_app(app, identity="-", keychain=None):
 
 def verify_app(app, launch=False):
     app = app.resolve()
+    validate_no_test_products(app)
     info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
     assert info["CFBundleIdentifier"] == "cn.yunmoan.thmr.thmrApp"
     if version := os.environ.get("CLIENT_VERSION"):
