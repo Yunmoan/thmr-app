@@ -115,6 +115,7 @@ void main() {
     expect(harness.reveals, 0);
     expect(harness.container.read(miniTransitionBusyProvider), isTrue);
     expect(harness.rect.size, kMiniWindowSize);
+    expect(harness.taskbarHidden, isTrue);
     expect(tester.widget<FadeTransition>(harness.fade).opacity.value, 0);
     expect(tester.binding.hasScheduledFrame, isTrue,
         reason: 'A static transparent target still needs fresh frames while '
@@ -143,6 +144,7 @@ void main() {
     await harness.advance(400);
     await leaving;
     expect(harness.rect, _Harness.normalBounds);
+    expect(harness.taskbarHidden, isFalse);
     expect(harness.mainKey.currentState, same(mainState));
     expect(tester.getSize(find.byKey(harness.mainKey)), oldSize);
     expect(tester.getTopLeft(find.byKey(harness.mainKey)), oldOrigin);
@@ -194,6 +196,7 @@ void main() {
       await failed;
       expect(harness.rect, previousBounds);
       expect(harness.container.read(miniPlayerProvider), !failOnEntry);
+      expect(harness.taskbarHidden, !failOnEntry);
       expect(harness.container.read(miniTransitionBusyProvider), isFalse);
       expect(harness.concealed, isFalse);
       expect(harness.exposedChanges, isEmpty);
@@ -217,6 +220,7 @@ class _Harness {
   var rect = normalBounds;
   var maximized = false;
   var concealed = false;
+  var taskbarHidden = false;
   var reveals = 0;
   var frameRequests = 0;
   var failNextFrame = false;
@@ -246,6 +250,9 @@ class _Harness {
         maximized = call.arguments as bool;
         rect = maximized ? maximizedBounds : normalBounds;
         tester.view.physicalSize = rect.size;
+      } else if (call.method == 'setTaskbarHidden') {
+        _mutation(call.method);
+        taskbarHidden = call.arguments as bool;
       } else if (call.method == 'waitForFrame') {
         frameRequests++;
         expectSync(concealed, isTrue);

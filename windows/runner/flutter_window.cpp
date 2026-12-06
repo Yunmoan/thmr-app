@@ -11,6 +11,8 @@
 namespace {
 constexpr UINT_PTR kPresentationFrameTimer = 0x54484D52;
 constexpr UINT kPresentationFrameTimeoutMs = 5000;
+const UINT kTaskbarButtonCreated =
+    RegisterWindowMessageW(L"TaskbarButtonCreated");
 
 flutter::EncodableMap EncodePixelRect(const RECT& rect) {
   return {
@@ -98,6 +100,11 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (taskbar_hidden_ && message != 0 && message == kTaskbarButtonCreated) {
+    // 从托盘唤回窗口或任务栏重建时，Windows 可能再次创建窗口按钮。
+    UpdateTaskbarButton();
+    return 0;
+  }
   if (message == WM_TIMER && wparam == kPresentationFrameTimer) {
     KillTimer(hwnd, kPresentationFrameTimer);
     ++frame_serial_;
@@ -136,6 +143,21 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   return result;
 }
 
+void FlutterWindow::UpdateTaskbarButton() {
+  ITaskbarList* taskbar = nullptr;
+  const auto hr = CoCreateInstance(CLSID_TaskbarList, nullptr, CLSCTX_INPROC_SERVER,
+                                   IID_PPV_ARGS(&taskbar));
+  if (FAILED(hr)) return;
+  if (SUCCEEDED(taskbar->HrInit())) {
+    if (taskbar_hidden_) {
+      taskbar->DeleteTab(GetHandle());
+    } else {
+      taskbar->AddTab(GetHandle());
+    }
+  }
+  taskbar->Release();
+}
+
 void FlutterWindow::RegisterWindowPresentation() {
   presentation_channel_ =
       std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
@@ -165,6 +187,18 @@ void FlutterWindow::RegisterWindowPresentation() {
           } else {
             result->Success();
           }
+        } else if (method == "setTaskbarHidden") {
+          const auto* hidden = call.arguments()
+              ? std::get_if<bool>(call.arguments()) : nullptr;
+          if (!hidden) {
+            result->Error("invalid_argument", "Expected a taskbar visibility bool");
+            return;
+          }
+          if (taskbar_hidden_ != *hidden) {
+            taskbar_hidden_ = *hidden;
+            UpdateTaskbarButton();
+          }
+          result->Success();
         } else if (method == "miniWindowGeometry" ||
                    method == "windowBoundsInPixels") {
           RECT bounds{};

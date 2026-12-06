@@ -78,6 +78,9 @@ class WindowPresentation {
   Future<void> setMaximized(bool maximized) =>
       _channel.invokeMethod<void>('setMaximized', maximized);
 
+  Future<void> setTaskbarHidden(bool hidden) =>
+      _channel.invokeMethod<void>('setTaskbarHidden', hidden);
+
   Future<void> waitForFrame() => _waitForFrame('waitForFrame');
 
   /// 入场动画可见地结束后，等待最终可交互帧完成光栅化。
