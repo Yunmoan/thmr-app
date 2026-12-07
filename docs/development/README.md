@@ -26,7 +26,12 @@ flutter run -d DEVICE_ID
 | [`assets/`](../../assets/)、[`shaders/`](../../shaders/) | 品牌素材、图标、安装辅助脚本和大屏着色器 |
 | [`test/`](../../test/)、[`tool/`](../../tool/) | 自动化测试、CI 工具和手动检查脚本 |
 
-主题令牌与角色图选择以 [`thmr_colors.dart`](../../lib/core/theme/thmr_colors.dart) 为准。[`assets/brand/source/`](../../assets/brand/source/) 存放可用于重新制作界面素材的原图，包内使用 [`assets/brand/`](../../assets/brand/) 顶层的运行素材。需要更新启动图时，通过 [iOS 开发指南](ios.md#界面素材) 找到 Xcode 资源目录。
+## 主题插画
+
+- 运行时插画放在 [`assets/brand/`](../../assets/brand/) 顶层，使用静态 WebP，最长边不超过 1536 px，单张不超过 512 KiB（524288 字节）。透明插画须保留透明通道。导出后在应用的浅色、深色主题和大屏模式下检查边缘、渐变和细节。
+- 原图保存在 [`assets/brand/source/`](../../assets/brand/source/)，该目录不加入运行时资源包。新增插画或改名时，同步更新 [`thmr_colors.dart`](../../lib/core/theme/thmr_colors.dart) 中的资源路径。
+
+更新 iOS 启动图时，参阅 [iOS 开发指南](ios.md#界面素材)。
 
 ## 专题
 
