@@ -17,12 +17,6 @@ import 'shared/widgets/desktop_title_bar.dart';
 import 'shared/widgets/developer_mode_strip.dart';
 import 'shared/widgets/thmr_background.dart';
 
-// 构建 Material 主题时也会解析字体。仅订阅影响主题的偏好，避免播放状态或码率变化触发重建。
-final appThemesProvider = Provider((ref) {
-  final accent = ref.watch(settingsProvider.select((s) => s.accentTheme));
-  return (ThmrTheme.light(accent), ThmrTheme.dark(accent));
-});
-
 final appNavigatorKeyProvider = Provider((ref) => GlobalKey<NavigatorState>());
 
 class ThmrApp extends ConsumerWidget {

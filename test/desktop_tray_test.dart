@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' show ColorScheme;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -13,6 +14,7 @@ import 'package:thmr_app/core/platform/desktop_window.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('tray_manager');
+  const windowsMenu = MethodChannel('thmr/windows_tray_menu');
   const codec = StandardMethodCodec();
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -37,6 +39,7 @@ void main() {
     await tray.dispose();
     debugDefaultTargetPlatformOverride = null;
     messenger.setMockMethodCallHandler(channel, null);
+    messenger.setMockMethodCallHandler(windowsMenu, null);
   });
 
   Future<void> event(String name, [Object? args]) async {
@@ -59,11 +62,11 @@ void main() {
     expect(await tray.start(), isTrue);
     expect(tray.ready, isTrue);
     final icon = calls.singleWhere((call) => call.method == 'setIcon');
-    final expected = await rootBundle.load('assets/icons/icon-512.png');
+    final expected = await rootBundle.load('assets/icons/thmr_tray.png');
     expect(base64Decode(icon.arguments['base64Icon'] as String),
         expected.buffer.asUint8List());
     expect(icon.arguments['iconSize'], 18);
-    expect(icon.arguments['iconPath'], contains('assets/icons/icon-512.png'));
+    expect(icon.arguments['iconPath'], contains('assets/icons/thmr_tray.png'));
     expect(calls.map((call) => call.method),
         ['setIcon', 'setToolTip', 'setContextMenu']);
     expect(menuItems().map((item) => item['label']), ['显示主窗口', '', '退出']);
@@ -150,5 +153,71 @@ void main() {
     expect(calls.where((call) => call.method == 'popUpContextMenu'), isEmpty);
     await tray.dispose();
     expect(calls.last.method, 'destroy');
+  });
+
+  test('Linux extracts the dedicated tray icon and removes it on dispose',
+      () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    tray = DesktopTrayController(
+      showWindow: () async => shows++,
+      exitApplication: () => exits++,
+    );
+    expect(await tray.start(), isTrue);
+    final args =
+        calls.singleWhere((call) => call.method == 'setIcon').arguments;
+    final icon = File(args['iconPath'] as String);
+    final expected = await rootBundle.load('assets/icons/thmr_tray.png');
+    expect(p.basename(icon.path), 'thmr_tray.png');
+    expect(
+      await icon.readAsBytes(),
+      expected.buffer.asUint8List(expected.offsetInBytes, expected.lengthInBytes),
+    );
+    await tray.dispose();
+    expect(await icon.exists(), isFalse);
+  });
+
+  test('Windows reads the current menu colors at each opening', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    var colors = const ColorScheme.light();
+    final menus = <Map<Object?, Object?>>[];
+    messenger.setMockMethodCallHandler(windowsMenu, (call) async {
+      expect(call.method, 'show');
+      menus.add(call.arguments as Map<Object?, Object?>);
+      return menus.length == 1 ? 'show-window' : 'exit';
+    });
+    tray = DesktopTrayController(
+      showWindow: () async => shows++,
+      exitApplication: () => exits++,
+      windowsMenuColors: () => colors,
+    );
+    expect(await tray.start(), isTrue);
+    await event('onTrayIconRightMouseDown');
+    await Future<void>.delayed(Duration.zero);
+    colors = const ColorScheme.dark();
+    await event('onTrayIconRightMouseDown');
+    await Future<void>.delayed(Duration.zero);
+
+    final light = const ColorScheme.light().surface.toARGB32() & 0xFFFFFF;
+    final dark = const ColorScheme.dark().surface.toARGB32() & 0xFFFFFF;
+    expect(menus.map((menu) => menu['surface']), [light, dark]);
+    expect(shows, 1);
+    expect(exits, 1);
+    expect(calls.where((call) => call.method == 'popUpContextMenu'), isEmpty);
+  });
+
+  test('Windows falls back if a themed menu is unavailable', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    messenger.setMockMethodCallHandler(windowsMenu, (call) async {
+      throw MissingPluginException();
+    });
+    tray = DesktopTrayController(
+      showWindow: () async => shows++,
+      exitApplication: () => exits++,
+      windowsMenuColors: () => const ColorScheme.dark(),
+    );
+    expect(await tray.start(), isTrue);
+    await event('onTrayIconRightMouseDown');
+    await Future<void>.delayed(Duration.zero);
+    expect(calls.last.method, 'popUpContextMenu');
   });
 }
