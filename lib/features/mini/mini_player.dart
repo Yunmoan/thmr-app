@@ -116,6 +116,7 @@ class MiniModeTransition {
     await windowManager.setResizable(false);
     await windowManager.setSize(size);
     await windowManager.setAlwaysOnTop(true);
+    await _presentation.setTaskbarHidden(true);
   }
 
   Future<void> _configureMain(Rect bounds, bool maximized) async {
@@ -127,6 +128,7 @@ class MiniModeTransition {
     // window_manager 的最大化和还原只投递 WM_SYSCOMMAND。DWM 隐藏窗口期间使用同步原生调用，
     // 确认窗口状态已更新。
     if (maximized) await _presentation.setMaximized(true);
+    await _presentation.setTaskbarHidden(false);
   }
 
   Future<void> _change(bool mini, TextScaler textScaler) async {

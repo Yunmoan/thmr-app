@@ -34,6 +34,7 @@ class FlutterWindow : public Win32Window {
 
   void RegisterWindowPresentation();
   HRESULT RevealWindow();
+  void UpdateTaskbarButton();
 
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       presentation_channel_;
@@ -41,6 +42,7 @@ class FlutterWindow : public Win32Window {
   uint64_t frame_serial_ = 0;
   bool frame_callback_pending_ = false;
   bool presentation_concealed_ = false;
+  bool taskbar_hidden_ = false;
   bool startup_ready_ = false;
   bool activation_pending_ = false;
   bool was_minimized_ = false;
