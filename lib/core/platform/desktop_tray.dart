@@ -39,6 +39,8 @@ class DesktopTrayController with TrayListener {
     trayManager.addListener(this);
     _listening = true;
     try {
+      const pngName = 'thmr_tray.png';
+      const pngAsset = 'assets/icons/$pngName';
       if (platform == TargetPlatform.windows ||
           platform == TargetPlatform.macOS) {
         // Windows 插件将相对路径定位到安装包资源，macOS 插件直接读取资源内容。
@@ -46,15 +48,14 @@ class DesktopTrayController with TrayListener {
         await trayManager.setIcon(
             platform == TargetPlatform.windows
                 ? 'assets/icons/thmr_tray.ico'
-                : 'assets/icons/icon-512.png',
+                : pngAsset,
             iconSize: 18);
       } else {
-        const name = 'icon-512.png';
-        final data = await rootBundle.load('assets/icons/$name');
+        final data = await rootBundle.load(pngAsset);
         if (_disposed) return false;
         _directory = await Directory.systemTemp.createTemp('thmr-tray-');
         if (_disposed) return false;
-        final file = File('${_directory!.path}/$name');
+        final file = File('${_directory!.path}/$pngName');
         await file.writeAsBytes(data.buffer.asUint8List(), flush: true);
         if (_disposed) return false;
         _iconRequested = true;

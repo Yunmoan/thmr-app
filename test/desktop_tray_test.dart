@@ -59,11 +59,11 @@ void main() {
     expect(await tray.start(), isTrue);
     expect(tray.ready, isTrue);
     final icon = calls.singleWhere((call) => call.method == 'setIcon');
-    final expected = await rootBundle.load('assets/icons/icon-512.png');
+    final expected = await rootBundle.load('assets/icons/thmr_tray.png');
     expect(base64Decode(icon.arguments['base64Icon'] as String),
         expected.buffer.asUint8List());
     expect(icon.arguments['iconSize'], 18);
-    expect(icon.arguments['iconPath'], contains('assets/icons/icon-512.png'));
+    expect(icon.arguments['iconPath'], contains('assets/icons/thmr_tray.png'));
     expect(calls.map((call) => call.method),
         ['setIcon', 'setToolTip', 'setContextMenu']);
     expect(menuItems().map((item) => item['label']), ['显示主窗口', '', '退出']);
@@ -150,5 +150,26 @@ void main() {
     expect(calls.where((call) => call.method == 'popUpContextMenu'), isEmpty);
     await tray.dispose();
     expect(calls.last.method, 'destroy');
+  });
+
+  test('Linux extracts the dedicated tray icon and removes it on dispose',
+      () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    tray = DesktopTrayController(
+      showWindow: () async => shows++,
+      exitApplication: () => exits++,
+    );
+    expect(await tray.start(), isTrue);
+    final args =
+        calls.singleWhere((call) => call.method == 'setIcon').arguments;
+    final icon = File(args['iconPath'] as String);
+    final expected = await rootBundle.load('assets/icons/thmr_tray.png');
+    expect(p.basename(icon.path), 'thmr_tray.png');
+    expect(
+      await icon.readAsBytes(),
+      expected.buffer.asUint8List(expected.offsetInBytes, expected.lengthInBytes),
+    );
+    await tray.dispose();
+    expect(await icon.exists(), isFalse);
   });
 }
