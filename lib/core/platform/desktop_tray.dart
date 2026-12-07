@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:io' show Directory, File;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/material.dart' show Color, ColorScheme;
+import 'package:flutter/services.dart';
 import 'package:tray_manager/tray_manager.dart';
 
 /// 管理进程共用的托盘图标，并处理启动与退出交叠的情况。
@@ -10,13 +11,18 @@ class DesktopTrayController with TrayListener {
   DesktopTrayController({
     required this.showWindow,
     required this.exitApplication,
+    this.windowsMenuColors,
     TargetPlatform? platform,
   }) : platform = platform ?? defaultTargetPlatform;
 
   static DesktopTrayController? _active;
+  static const _windowsMenu = MethodChannel('thmr/windows_tray_menu');
+  static const _showLabel = '显示主窗口';
+  static const _exitLabel = '退出';
   final TargetPlatform platform;
   final Future<void> Function() showWindow;
   final VoidCallback exitApplication;
+  final ColorScheme Function()? windowsMenuColors;
   Directory? _directory;
   Future<bool>? _starting;
   Future<void>? _disposing;
@@ -24,6 +30,7 @@ class DesktopTrayController with TrayListener {
   bool _listening = false;
   bool _iconRequested = false;
   bool _ready = false;
+  bool _menuOpen = false;
 
   bool get isDisposed => _disposed;
   bool get ready => _ready && !_disposed;
@@ -70,13 +77,13 @@ class DesktopTrayController with TrayListener {
       await trayManager.setContextMenu(Menu(items: [
         MenuItem(
           key: 'show-window',
-          label: '显示主窗口',
+          label: _showLabel,
           onClick: (_) => _showWindow(),
         ),
         MenuItem.separator(),
         MenuItem(
           key: 'exit',
-          label: '退出',
+          label: _exitLabel,
           onClick: (_) {
             if (!_disposed) exitApplication();
           },
@@ -98,7 +105,41 @@ class DesktopTrayController with TrayListener {
   }
 
   void _showMenu() {
-    if (ready) unawaited(trayManager.popUpContextMenu());
+    if (!ready) return;
+    final colors = windowsMenuColors;
+    if (platform == TargetPlatform.windows && colors != null) {
+      if (!_menuOpen) unawaited(_showWindowsMenu(colors()));
+    } else {
+      unawaited(trayManager.popUpContextMenu());
+    }
+  }
+
+  Future<void> _showWindowsMenu(ColorScheme colors) async {
+    _menuOpen = true;
+    final surface = colors.surface;
+    int rgb(Color color) =>
+        Color.alphaBlend(color, surface).toARGB32() & 0xFFFFFF;
+    try {
+      final action = await _windowsMenu.invokeMethod<String>('show', {
+        'showLabel': _showLabel,
+        'exitLabel': _exitLabel,
+        'surface': rgb(surface),
+        'text': rgb(colors.onSurface),
+        'highlight': rgb(colors.secondaryContainer),
+        'highlightText': rgb(colors.onSecondaryContainer),
+        'separator': rgb(colors.outlineVariant),
+      });
+      if (!ready) return;
+      if (action == 'show-window') _showWindow();
+      if (action == 'exit') exitApplication();
+    } on MissingPluginException {
+      if (ready) await trayManager.popUpContextMenu();
+    } on PlatformException catch (error) {
+      debugPrint('Themed tray menu failed: $error');
+      if (ready) await trayManager.popUpContextMenu();
+    } finally {
+      _menuOpen = false;
+    }
   }
 
   @override
