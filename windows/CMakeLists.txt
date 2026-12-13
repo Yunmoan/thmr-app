@@ -59,6 +59,15 @@ if(TARGET flutter_inappwebview_windows_plugin)
   target_compile_options(flutter_inappwebview_windows_plugin PRIVATE /permissive)
 endif()
 
+# 通知插件的 FFI 库同样使用 C++/WinRT。其 C++17 配置会选中实验性协程头文件，
+# 新版 MSVC 已将其视为编译错误。保持 C++17 并显式关闭该弃用检查，
+# 避免改到 C++20 后插件的 ATL 字符串转换无法编译。
+if(TARGET flutter_local_notifications_windows)
+  target_compile_features(flutter_local_notifications_windows PRIVATE cxx_std_17)
+  target_compile_definitions(flutter_local_notifications_windows PRIVATE
+    _SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS)
+endif()
+
 
 # === 安装 ===
 # 将支持文件安装到可执行文件旁，使应用可直接从 Visual Studio 的构建目录运行。
