@@ -188,7 +188,12 @@ class _AboutPanelState extends ConsumerState<AboutPanel> {
 }
 
 // 贡献者按下列顺序显示，新增条目的步骤见 README.md。
-const _contributors = ['AoralsFout', 'lbw14514', 'kimi-tsuki'];
+const _contributors = [
+  'AoralsFout',
+  'lbw14514',
+  'kimi-tsuki',
+  'syameimaru-ayaya',
+];
 
 class _ProjectCommunity extends StatelessWidget {
   const _ProjectCommunity();
