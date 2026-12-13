@@ -74,6 +74,7 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
   RegisterWindowPresentation();
+  tray_menu_.Connect(GetHandle(), flutter_controller_->engine()->messenger());
 
   // Dart 恢复设置、准备资源并等待首帧光栅化，再通过 window_manager 显示窗口。
 
@@ -81,6 +82,7 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  tray_menu_.Disconnect();
   if (GetHandle()) KillTimer(GetHandle(), kPresentationFrameTimer);
   ++frame_serial_;
   frame_callback_pending_ = false;
@@ -100,8 +102,10 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (const auto result = tray_menu_.HandleMessage(message, wparam, lparam)) {
+    return *result;
+  }
   if (taskbar_hidden_ && message != 0 && message == kTaskbarButtonCreated) {
-    // 从托盘唤回窗口或任务栏重建时，Windows 可能再次创建窗口按钮。
     UpdateTaskbarButton();
     return 0;
   }

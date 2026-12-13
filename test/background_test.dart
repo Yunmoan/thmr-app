@@ -31,7 +31,7 @@ void main() {
       ),
     ));
     await tester.runAsync(() => precacheImage(
-          const AssetImage('assets/brand/background_alt.png'),
+          const AssetImage('assets/brand/background_alt.webp'),
           key.currentContext!,
         ));
     await tester.pumpAndSettle();

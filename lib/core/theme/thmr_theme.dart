@@ -1,13 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../platform/mobile_presentation.dart';
+import '../state/settings_provider.dart';
 import 'thmr_colors.dart';
 import 'thmr_focus_ring.dart';
 import 'thmr_motion.dart';
 
 export 'thmr_colors.dart' show AccentTheme;
+
+// 仅订阅影响主题的偏好，避免播放状态或码率变化触发重建。
+final appThemesProvider = Provider((ref) {
+  final accent = ref.watch(settingsProvider.select((s) => s.accentTheme));
+  return (ThmrTheme.light(accent), ThmrTheme.dark(accent));
+});
 
 /// THMR 主题工厂:把 tokens.css 的语义色映射进 Material 3。
 /// 排版参考 Web 端，正文使用思源宋体（Noto Serif SC）与 1.62 倍行高。

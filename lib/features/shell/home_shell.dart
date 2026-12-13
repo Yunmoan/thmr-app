@@ -59,6 +59,17 @@ class _HomeShellState extends ConsumerState<HomeShell> with WindowListener {
       await restoreDesktopWindow();
     },
     exitApplication: _reallyExit,
+    windowsMenuColors: () {
+      final (light, dark) = ref.read(appThemesProvider);
+      // 隐藏窗口时也要读取打开菜单这一刻的系统外观。
+      final brightness = switch (ref.read(settingsProvider).themeMode) {
+        ThemeMode.light => Brightness.light,
+        ThemeMode.dark => Brightness.dark,
+        ThemeMode.system =>
+          WidgetsBinding.instance.platformDispatcher.platformBrightness,
+      };
+      return (brightness == Brightness.dark ? dark : light).colorScheme;
+    },
   );
 
   static const _destinations = [

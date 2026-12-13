@@ -7,6 +7,7 @@
 
 #include <memory>
 
+#include "tray_menu.h"
 #include "win32_window.h"
 
 // 承载 Flutter 视图的 Win32 窗口。
@@ -31,6 +32,7 @@ class FlutterWindow : public Win32Window {
 
   // 此窗口承载的 Flutter 视图控制器。
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
+  TrayMenu tray_menu_;
 
   void RegisterWindowPresentation();
   HRESULT RevealWindow();

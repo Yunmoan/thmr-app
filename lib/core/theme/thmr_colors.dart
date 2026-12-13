@@ -122,7 +122,7 @@ class ThmrTokens extends ThemeExtension<ThmrTokens> {
     shadow: Color(0x1A54222E),
     solidPanel: Color(0xFFFFFBFC),
     codeInk: Color(0xFF342229),
-    illustration: 'assets/brand/background_alt.png',
+    illustration: 'assets/brand/background_alt.webp',
   );
 
   static const ThmrTokens reimuDark = ThmrTokens(
@@ -147,7 +147,7 @@ class ThmrTokens extends ThemeExtension<ThmrTokens> {
     shadow: Color(0x52000000),
     solidPanel: Color(0xFF1F1317),
     codeInk: Color(0xFFF4DFE6),
-    illustration: 'assets/brand/background_alt.png',
+    illustration: 'assets/brand/background_alt.webp',
   );
 
   /// Marisa，黑金星尘。
@@ -173,7 +173,7 @@ class ThmrTokens extends ThemeExtension<ThmrTokens> {
     shadow: Color(0x1A5A4A28),
     solidPanel: Color(0xFFFFFDF4),
     codeInk: Color(0xFF3A3014),
-    illustration: 'assets/brand/marisa_background_alt.png',
+    illustration: 'assets/brand/marisa_background_alt.webp',
   );
 
   static const ThmrTokens marisaDark = ThmrTokens(
@@ -198,7 +198,7 @@ class ThmrTokens extends ThemeExtension<ThmrTokens> {
     shadow: Color(0x52000000),
     solidPanel: Color(0xFF1F1A10),
     codeInk: Color(0xFFF2E6C8),
-    illustration: 'assets/brand/marisa_background_alt.png',
+    illustration: 'assets/brand/marisa_background_alt.webp',
   );
 
   /// Cirno，冰蓝。
@@ -224,7 +224,7 @@ class ThmrTokens extends ThemeExtension<ThmrTokens> {
     shadow: Color(0x1A304450),
     solidPanel: Color(0xFFF8FCFE),
     codeInk: Color(0xFF1E3440),
-    illustration: 'assets/brand/baka_background_alt.png',
+    illustration: 'assets/brand/baka_background_alt.webp',
   );
 
   static const ThmrTokens cirnoDark = ThmrTokens(
@@ -249,7 +249,7 @@ class ThmrTokens extends ThemeExtension<ThmrTokens> {
     shadow: Color(0x52000000),
     solidPanel: Color(0xFF101A20),
     codeInk: Color(0xFFD8ECF4),
-    illustration: 'assets/brand/baka_background_alt.png',
+    illustration: 'assets/brand/baka_background_alt.webp',
   );
 
   /// Tenshi — 绀蓝(裙装的深绀青)。
@@ -275,7 +275,7 @@ class ThmrTokens extends ThemeExtension<ThmrTokens> {
     shadow: Color(0x1A262C44),
     solidPanel: Color(0xFFFAFBFE),
     codeInk: Color(0xFF1E2638),
-    illustration: 'assets/brand/tenshi_background_alt.png',
+    illustration: 'assets/brand/tenshi_background_alt.webp',
   );
 
   static const ThmrTokens tenshiDark = ThmrTokens(
@@ -300,7 +300,7 @@ class ThmrTokens extends ThemeExtension<ThmrTokens> {
     shadow: Color(0x52000000),
     solidPanel: Color(0xFF131622),
     codeInk: Color(0xFFDEE6F4),
-    illustration: 'assets/brand/tenshi_background_alt.png',
+    illustration: 'assets/brand/tenshi_background_alt.webp',
   );
 
   /// Sanae — 青风(青蛙发饰与发色的翠绿)。
@@ -326,7 +326,7 @@ class ThmrTokens extends ThemeExtension<ThmrTokens> {
     shadow: Color(0x1A2A4434),
     solidPanel: Color(0xFFF8FCF9),
     codeInk: Color(0xFF1C3428),
-    illustration: 'assets/brand/sanae_background_alt.png',
+    illustration: 'assets/brand/sanae_background_alt.webp',
   );
 
   static const ThmrTokens sanaeDark = ThmrTokens(
@@ -351,7 +351,7 @@ class ThmrTokens extends ThemeExtension<ThmrTokens> {
     shadow: Color(0x52000000),
     solidPanel: Color(0xFF101B14),
     codeInk: Color(0xFFDAEEDE),
-    illustration: 'assets/brand/sanae_background_alt.png',
+    illustration: 'assets/brand/sanae_background_alt.webp',
   );
 
   /// Koishi — 紫瞳(第三只眼的藤紫)。
@@ -377,7 +377,7 @@ class ThmrTokens extends ThemeExtension<ThmrTokens> {
     shadow: Color(0x1A382A4C),
     solidPanel: Color(0xFFFCFAFE),
     codeInk: Color(0xFF2A2038),
-    illustration: 'assets/brand/koishi_background_alt.png',
+    illustration: 'assets/brand/koishi_background_alt.webp',
   );
 
   static const ThmrTokens koishiDark = ThmrTokens(
@@ -402,7 +402,7 @@ class ThmrTokens extends ThemeExtension<ThmrTokens> {
     shadow: Color(0x52000000),
     solidPanel: Color(0xFF181220),
     codeInk: Color(0xFFE8DEF4),
-    illustration: 'assets/brand/koishi_background_alt.png',
+    illustration: 'assets/brand/koishi_background_alt.webp',
   );
 
   /// Remilia — 猩红(深血红,与灵梦的玫瑰绯红区分)。
@@ -428,7 +428,7 @@ class ThmrTokens extends ThemeExtension<ThmrTokens> {
     shadow: Color(0x1A4E2028),
     solidPanel: Color(0xFFFFFAFA),
     codeInk: Color(0xFF341F24),
-    illustration: 'assets/brand/remilia_background_alt.png',
+    illustration: 'assets/brand/remilia_background_alt.webp',
   );
 
   static const ThmrTokens remiliaDark = ThmrTokens(
@@ -453,7 +453,7 @@ class ThmrTokens extends ThemeExtension<ThmrTokens> {
     shadow: Color(0x52000000),
     solidPanel: Color(0xFF1E1316),
     codeInk: Color(0xFFF2DDE2),
-    illustration: 'assets/brand/remilia_background_alt.png',
+    illustration: 'assets/brand/remilia_background_alt.webp',
   );
 
   /// Satori — 藕荷(淡粉紫,发色与裙装的藕荷色,与恋恋的藤紫区分)。
@@ -479,7 +479,7 @@ class ThmrTokens extends ThemeExtension<ThmrTokens> {
     shadow: Color(0x1A40283A),
     solidPanel: Color(0xFFFCFAFD),
     codeInk: Color(0xFF322430),
-    illustration: 'assets/brand/satori_background_alt.png',
+    illustration: 'assets/brand/satori_background_alt.webp',
   );
 
   static const ThmrTokens satoriDark = ThmrTokens(
@@ -504,7 +504,7 @@ class ThmrTokens extends ThemeExtension<ThmrTokens> {
     shadow: Color(0x52000000),
     solidPanel: Color(0xFF191118),
     codeInk: Color(0xFFF1DCE9),
-    illustration: 'assets/brand/satori_background_alt.png',
+    illustration: 'assets/brand/satori_background_alt.webp',
   );
 
   /// Hearn — 梦紫(梅莉的紫裙与金发,取秘封俱乐部的梦境色)。
@@ -530,7 +530,7 @@ class ThmrTokens extends ThemeExtension<ThmrTokens> {
     shadow: Color(0x1A352A50),
     solidPanel: Color(0xFFFCFAFE),
     codeInk: Color(0xFF2A2038),
-    illustration: 'assets/brand/hearn_background_alt.png',
+    illustration: 'assets/brand/hearn_background_alt.webp',
   );
 
   static const ThmrTokens hearnDark = ThmrTokens(
@@ -555,7 +555,7 @@ class ThmrTokens extends ThemeExtension<ThmrTokens> {
     shadow: Color(0x52000000),
     solidPanel: Color(0xFF181222),
     codeInk: Color(0xFFE8DEF4),
-    illustration: 'assets/brand/hearn_background_alt.png',
+    illustration: 'assets/brand/hearn_background_alt.webp',
   );
 
   /// Renko — 赤铜(黑帽红丝带与黄铜星盘/怀表的暖铜色)。
@@ -581,7 +581,7 @@ class ThmrTokens extends ThemeExtension<ThmrTokens> {
     shadow: Color(0x1A4A322F),
     solidPanel: Color(0xFFFDFBF9),
     codeInk: Color(0xFF35261F),
-    illustration: 'assets/brand/renko_background_alt.png',
+    illustration: 'assets/brand/renko_background_alt.webp',
   );
 
   static const ThmrTokens renkoDark = ThmrTokens(
@@ -606,7 +606,7 @@ class ThmrTokens extends ThemeExtension<ThmrTokens> {
     shadow: Color(0x52000000),
     solidPanel: Color(0xFF1E1714),
     codeInk: Color(0xFFF2E6D8),
-    illustration: 'assets/brand/renko_background_alt.png',
+    illustration: 'assets/brand/renko_background_alt.webp',
   );
 
   /// Yuka — 苔绿(风见幽香的绿发与四季花田,取叶茎的苔绿,与早苗的
@@ -633,7 +633,7 @@ class ThmrTokens extends ThemeExtension<ThmrTokens> {
     shadow: Color(0x1A383E22),
     solidPanel: Color(0xFFFFFDF4),
     codeInk: Color(0xFF2C3320),
-    illustration: 'assets/brand/yuka_background_alt.png',
+    illustration: 'assets/brand/yuka_background_alt.webp',
   );
 
   static const ThmrTokens yukaDark = ThmrTokens(
@@ -658,7 +658,7 @@ class ThmrTokens extends ThemeExtension<ThmrTokens> {
     shadow: Color(0x52000000),
     solidPanel: Color(0xFF171C12),
     codeInk: Color(0xFFE6ECD8),
-    illustration: 'assets/brand/yuka_background_alt.png',
+    illustration: 'assets/brand/yuka_background_alt.webp',
   );
 
   static ThmrTokens resolve(AccentTheme theme, Brightness brightness) {

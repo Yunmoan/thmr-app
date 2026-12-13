@@ -45,6 +45,26 @@ class MacDistributionTests(unittest.TestCase):
             self.assertTrue(all("--entitlements" not in cmd for cmd in commands[:-1]))
             self.assertTrue(all("--deep" not in cmd for cmd in commands))
 
+    def test_distribution_rejects_test_products_before_codesign(self):
+        for product in (
+            "PlugIns/RunnerTests.xctest",
+            "PlugIns/RunnerTests.xctest.dSYM",
+            "Frameworks/Testing.framework",
+            "Frameworks/XCTestCore.framework",
+            "Frameworks/XCUIAutomation.framework",
+            "Frameworks/libXCTestSwiftSupport.dylib",
+        ):
+            with self.subTest(product=product), tempfile.TemporaryDirectory() as directory:
+                app = self.make_app(directory)
+                path = app / "Contents" / product
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch()
+                with patch("macos_app.subprocess.run") as run:
+                    for action in (sign_app, verify_app):
+                        with self.assertRaisesRegex(ValueError, "Test product in distribution app"):
+                            action(app)
+                    run.assert_not_called()
+
     def test_verification_checks_every_macho_and_both_entitlement_slices(self):
         with tempfile.TemporaryDirectory() as directory:
             app = self.make_app(directory)
