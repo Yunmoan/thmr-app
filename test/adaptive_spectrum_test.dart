@@ -18,6 +18,18 @@ void feed(AdaptiveSpectrum spectrum, Float32List frame, int first, int last,
 }
 
 void main() {
+  test('自动增益不会把同时达到峰值的强弱频段都拉到满格', () {
+    final spectrum = AdaptiveSpectrum(autoGain: true);
+    final frame = Float32List(513);
+    frame.fillRange(1, 32, .1);
+    frame.fillRange(32, 513, .001);
+    spectrum.add(frame, 48000, Duration.zero);
+    final levels = spectrum.bands(64)!;
+    expect(levels.first, greaterThan(levels.last + .3));
+    expect(levels.first, lessThan(1));
+    expect(levels.last, greaterThan(0));
+  });
+
   for (final cutoff in [8000.0, 12000.0, 16000.0]) {
     test('$cutoff Hz cutoff fills the useful width after sustained evidence',
         () {

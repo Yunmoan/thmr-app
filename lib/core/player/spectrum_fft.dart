@@ -116,11 +116,11 @@ Float32List logarithmicSpectrumBands(
       if (peakDb != null) referenceDb = math.max(referenceDb, peakDb[bin]);
     }
     final db = 20 * math.log(math.max(amplitude, 0.0000001)) / math.ln10;
-    result[band] = peakDb == null
-        ? ((db + 72) / 72).clamp(0, 1)
-        : db <= -72
-            ? 0
-            : ((db - referenceDb + 30) / 30).clamp(0, 1);
+    final level = ((db + 72) / 72).clamp(0.0, 1.0);
+    // 保留频带间的实际强弱，避免每个频带达到自身峰值时同时顶满。
+    final relative = ((db - referenceDb + 30) / 30).clamp(0.0, 1.0);
+    result[band] =
+        peakDb == null ? level : math.sqrt(level) * (.32 + .68 * relative);
   }
   return result;
 }

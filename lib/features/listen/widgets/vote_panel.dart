@@ -111,7 +111,16 @@ class _VotePanelState extends ConsumerState<VotePanel> {
                     ? () => _submit(vote!)
                     : () => showAccountLogin(context, ref)
                 : null,
-            style: FilledButton.styleFrom(textStyle: labelStyle),
+            style: FilledButton.styleFrom(
+              textStyle: labelStyle,
+              backgroundColor:
+                  vote?.myVote == true ? tokens.accentSoft : tokens.fieldBg,
+              foregroundColor: tokens.ink,
+              side: BorderSide(
+                  color: vote?.myVote == true ? accent : tokens.panelBorder),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(7)),
+            ),
             child: Semantics(
                 liveRegion: pendingLabel != null,
                 child: Text(buttonLabel, maxLines: 1, softWrap: false)),

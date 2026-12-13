@@ -4,6 +4,7 @@ import '../../../shared/widgets/loading_skeleton.dart';
 import '../../../shared/widgets/player_panel_layout.dart';
 import '../../../shared/widgets/thmr_panel.dart';
 import '../../track/track_review_panel.dart';
+import 'bitrate_row.dart';
 import 'queue_strip.dart' show queueStripHeight;
 
 /// 骨架屏沿用加载完成后的播放器尺寸和布局断点。
@@ -21,21 +22,8 @@ class ChannelLoadingSkeleton extends StatelessWidget {
         colorFilter:
             ColorFilter.mode(Theme.of(context).disabledColor, BlendMode.srcIn),
         child: child);
-    Widget quality() => masked(Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Padding(
-                  padding: const EdgeInsets.only(left: 2),
-                  child: Text('音质', style: text.labelMedium)),
-              for (final rate in ['320k', '128k', '96k'])
-                ChoiceChip(label: Text(rate), selected: rate == '320k'),
-              const IconButton(
-                  onPressed: null,
-                  visualDensity: VisualDensity.compact,
-                  icon: Icon(Icons.link_rounded, size: 18)),
-            ]));
+    Widget quality() => masked(
+        const CompactBitrates(labels: ['320k', '128k', '96k'], selected: 0));
     Widget action(String label) => masked(Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         decoration: BoxDecoration(
@@ -47,49 +35,63 @@ class ChannelLoadingSkeleton extends StatelessWidget {
                 fontWeight: FontWeight.w600, color: Colors.transparent))));
     Widget player(bool wide) => PlayerPanelLayout(
           key: const ValueKey('skeleton-player'),
-          header: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const SkeletonBlock(width: 96, height: 96),
-            const SizedBox(width: 14),
-            Expanded(
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                  SkeletonText(style: text.labelSmall, fraction: .35),
-                  const SizedBox(height: 4),
-                  SkeletonText(
-                      style: text.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w800, height: 1.25)),
-                  const SizedBox(height: 6),
-                  SkeletonText(style: text.bodySmall, fraction: .55),
-                  const SizedBox(height: 8),
-                  Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        action('收藏'),
-                        action('反馈'),
-                        action('详情'),
-                        action('复制信息'),
-                        masked(TrackRatingButtons.placeholder()),
-                      ]),
-                ])),
+          cover: const SkeletonBlock(height: 96),
+          header:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SkeletonText(style: text.labelSmall, fraction: .35),
+            const SizedBox(height: 4),
+            SkeletonText(
+                style: text.titleLarge?.copyWith(
+                    fontSize: PlayerPanelLayout.titleSize(context),
+                    fontWeight: FontWeight.w800,
+                    height: 1.25)),
+            const SizedBox(height: 6),
+            SkeletonText(style: text.bodySmall, fraction: .55),
           ]),
-          playback: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration:
-                  BoxDecoration(border: Border.all(color: Colors.transparent)),
-              child: Row(children: [
-                SizedBox(
-                    width: 52,
-                    child: masked(Text('00:00',
-                        style: text.labelLarge
-                            ?.copyWith(fontWeight: FontWeight.w700)))),
-                const SizedBox(width: 12),
-                const Expanded(child: SkeletonBlock(height: 36)),
-                const SizedBox(width: 12),
-                masked(Text('播放', style: text.labelLarge)),
-              ])),
+          clock: const SkeletonBlock(height: 14, width: 44),
+          actions: TrackActionRow(
+              compact: !wide,
+              ratings: masked(TrackRatingButtons.placeholder()),
+              buttons: !wide
+                  ? List.generate(
+                      4,
+                      (_) => const SizedBox.square(
+                          dimension: 44,
+                          child: Center(
+                              child: SkeletonBlock(height: 18, width: 18))))
+                  : [
+                      action('收藏'),
+                      action('反馈'),
+                      action('详情'),
+                      action('复制信息'),
+                    ]),
+          playback: !wide
+              ? masked(const SizedBox.square(
+                  dimension: 48,
+                  child: Center(
+                      child: CircleAvatar(
+                    radius: PlayerPanelLayout.mobileControlHeight / 2,
+                  )),
+                ))
+              : Container(
+                  alignment: Alignment.centerLeft,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                  decoration: BoxDecoration(
+                    color:
+                        Theme.of(context).disabledColor.withValues(alpha: .10),
+                    borderRadius: BorderRadius.circular(24),
+                  ),
+                  child: Row(children: [
+                    masked(const CircleAvatar(radius: 16)),
+                    const SizedBox(width: 7),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 36),
+                      child: Center(
+                          child: masked(Text('播放', style: text.labelLarge))),
+                    ),
+                  ]),
+                ),
           volume: wide
               ? masked(Row(children: [
                   const IconButton(
@@ -102,14 +104,7 @@ class ChannelLoadingSkeleton extends StatelessWidget {
                           child: Center(child: SkeletonBlock(height: 5)))),
                   Text('70%', style: text.labelSmall),
                 ]))
-              : Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                  child: Row(children: [
-                    const SkeletonBlock(width: 18, height: 18),
-                    const SizedBox(width: 6),
-                    masked(Text('音量 70%', style: text.labelSmall))
-                  ])),
+              : const Center(child: SkeletonBlock(width: 18, height: 18)),
           vote: showVote
               ? Row(
                   key: const ValueKey('skeleton-vote'),

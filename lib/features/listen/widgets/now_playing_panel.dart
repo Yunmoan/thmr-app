@@ -125,87 +125,107 @@ class _NowPlayingPanelState extends ConsumerState<NowPlayingPanel> {
     if (!widget.switching) _lastFavorited = latestFavorited;
     final favorited = _lastFavorited;
 
-    return PlayerPanelLayout(
-      header: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _Cover96(cur: cur),
-          const SizedBox(width: 14),
-          Expanded(
-              child: NowPlayingTrackInfo(
-            cur: cur,
-            favorited: favorited,
-            onFavorite: cur == null || widget.switching
-                ? null
-                : () => _toggleFavorite(cur),
-            onDetails: cur == null
-                ? null
-                : () => showTrackDetails(
-                      context,
-                      track: cur,
-                      stationId: widget.status.station.id,
-                      stationName: widget.status.station.name,
-                      durationSec: cur.durationSec,
-                    ),
-            onFeedback: cur == null
-                ? null
-                : () => showFeedbackSheet(context,
-                    track: cur, stationId: widget.status.station.id),
-            ratings: cur == null || cur.trackId.isEmpty
-                ? null
-                : TrackRatingButtons(
-                    track: (
-                      stationId: widget.status.station.id,
-                      trackId: cur.trackId,
-                    ),
-                    compact: true,
-                  ),
-          )),
-        ],
+    return NowPlayingTrackInfo(
+      compact: widget.inlineBitrate,
+      panelBuilder: (heading, actions) => PlayerPanelLayout(
+        cover: _TrackArtwork(cur: cur),
+        spectrum: _TrackSpectrum(backdrop: !widget.inlineBitrate),
+        header: heading,
+        actions: actions,
+        onCompactToggle: _onMainButton,
+        playback:
+            _PlayBar(onToggle: _onMainButton, compact: widget.inlineBitrate),
+        clock: const _ListeningClock(),
+        error: const _PlaybackError(),
+        volume: _VolumeControl(desktopInline: !widget.inlineBitrate),
+        vote: showVote
+            ? VotePanel(
+                key: ValueKey(widget.status.station.id),
+                status: widget.status,
+                switching: widget.switching,
+              )
+            : null,
+        quality: widget.inlineBitrate
+            ? BitrateRow(status: widget.status, compact: true)
+            : null,
       ),
-      playback: Column(mainAxisSize: MainAxisSize.min, children: [
-        _PlayBar(onToggle: _onMainButton),
-        const _PlaybackError()
-      ]),
-      volume: _VolumeControl(desktopInline: !widget.inlineBitrate),
-      vote: showVote
-          ? VotePanel(
-              key: ValueKey(widget.status.station.id),
-              status: widget.status,
-              switching: widget.switching,
-            )
-          : null,
-      quality: widget.inlineBitrate ? BitrateRow(status: widget.status) : null,
+      cur: cur,
+      favorited: favorited,
+      onFavorite:
+          cur == null || widget.switching ? null : () => _toggleFavorite(cur),
+      onDetails: cur == null
+          ? null
+          : () => showTrackDetails(
+                context,
+                track: cur,
+                stationId: widget.status.station.id,
+                stationName: widget.status.station.name,
+                durationSec: cur.durationSec,
+              ),
+      onFeedback: cur == null
+          ? null
+          : () => showFeedbackSheet(context,
+              track: cur, stationId: widget.status.station.id),
+      ratings: cur == null || cur.trackId.isEmpty
+          ? null
+          : TrackRatingButtons(
+              track: (
+                stationId: widget.status.station.id,
+                trackId: cur.trackId,
+              ),
+              compact: true,
+            ),
     );
   }
 }
 
-class _Cover96 extends StatelessWidget {
-  const _Cover96({required this.cur});
+class _TrackSpectrum extends ConsumerWidget {
+  const _TrackSpectrum({required this.backdrop});
+  final bool backdrop;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final phase = ref.watch(playbackProvider.select((s) => s.phase));
+    return AudioStrip(
+      playing:
+          phase == PlaybackPhase.online || phase == PlaybackPhase.buffering,
+      backdrop: backdrop,
+    );
+  }
+}
+
+class _TrackArtwork extends StatelessWidget {
+  const _TrackArtwork({required this.cur});
 
   final CurrentTrack? cur;
 
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).thmr;
-    // 限制解码尺寸:96px 封面不必解码原图
-    final cacheWidth = (96 * MediaQuery.devicePixelRatioOf(context)).round();
+    final cacheWidth = (PlayerPanelLayout.coverSize(context) *
+            MediaQuery.devicePixelRatioOf(context))
+        .round();
     return Container(
+      foregroundDecoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: tokens.panelBorder),
+      ),
       decoration: BoxDecoration(
+        color: tokens.panelSoft,
         borderRadius: BorderRadius.circular(8),
         boxShadow: [
           BoxShadow(
             color: tokens.shadow,
-            blurRadius: 14,
-            offset: const Offset(0, 5),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
           ),
         ],
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(8),
         child: SizedBox(
-          width: 96,
-          height: 96,
+          width: double.infinity,
+          height: double.infinity,
           child:
               TrackCoverImage(url: cur?.coverUrl ?? '', cacheWidth: cacheWidth),
         ),
@@ -224,6 +244,8 @@ class NowPlayingTrackInfo extends ConsumerWidget {
     this.onFeedback,
     this.onDetails,
     this.ratings,
+    this.panelBuilder,
+    this.compact = false,
   });
 
   final CurrentTrack? cur;
@@ -232,6 +254,8 @@ class NowPlayingTrackInfo extends ConsumerWidget {
   final VoidCallback? onFeedback;
   final VoidCallback? onDetails;
   final Widget? ratings;
+  final bool compact;
+  final Widget Function(Widget heading, Widget actions)? panelBuilder;
 
   Future<void> _copyTrackInfo(BuildContext context) async {
     final track = cur;
@@ -335,81 +359,94 @@ class NowPlayingTrackInfo extends ConsumerWidget {
         key: ValueKey((cur?.trackId, cur?.title)),
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
-        style: Theme.of(context)
-            .textTheme
-            .titleLarge
-            ?.copyWith(fontWeight: FontWeight.w800, height: 1.25),
+        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+            fontSize: PlayerPanelLayout.titleSize(context),
+            fontWeight: FontWeight.w800,
+            height: 1.25),
       ),
     );
-    return Column(
+    final heading = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '当前曲目',
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: tokens.mutedInk,
-                          letterSpacing: 3,
-                          fontWeight: FontWeight.w600,
-                        ),
-                  ),
-                  const SizedBox(height: 4),
-                  ThmrAnimatedSize(
-                    alignment: Alignment.topLeft,
-                    child: title,
-                  ),
-                  const SizedBox(height: 6),
-                  ThmrAnimatedContent(
-                    child: Text(
-                      cur?.artist ?? '等待下一首',
-                      key: ValueKey((cur?.trackId, cur?.artist)),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context)
-                          .textTheme
-                          .bodySmall
-                          ?.copyWith(color: tokens.mutedInk),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '当前曲目',
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: tokens.mutedInk,
+                      letterSpacing: 3,
+                      fontWeight: FontWeight.w600,
                     ),
-                  ),
-                ],
               ),
-            ),
-            const SizedBox(width: 8),
-            const LargeScreenButton(),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Builder(
-              builder: (buttonContext) => _TextAction(
-                label: favorited ? '已收藏' : '收藏',
-                active: favorited,
-                onTap: onFavorite == null
-                    ? null
-                    : () => _handleFavoriteTap(buttonContext, ref),
+              const SizedBox(height: 4),
+              ThmrAnimatedSize(
+                alignment: Alignment.topLeft,
+                child: title,
               ),
-            ),
-            _TextAction(label: '反馈', onTap: onFeedback),
-            if (onDetails != null) _TextAction(label: '详情', onTap: onDetails),
-            _TextAction(
-              label: '复制信息',
-              onTap: cur == null ? null : () => _copyTrackInfo(context),
-            ),
-            if (ratings != null) ratings!,
-          ],
+              const SizedBox(height: 6),
+              ThmrAnimatedContent(
+                child: Text(
+                  cur?.artist ?? '等待下一首',
+                  key: ValueKey((cur?.trackId, cur?.artist)),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context)
+                      .textTheme
+                      .bodySmall
+                      ?.copyWith(color: tokens.mutedInk),
+                ),
+              ),
+            ],
+          ),
         ),
+        const SizedBox(width: 8),
+        const LargeScreenButton(),
       ],
     );
+    Widget action(String label, IconData icon, VoidCallback? onTap,
+        {bool active = false}) {
+      if (!compact) {
+        return _TextAction(label: label, onTap: onTap, active: active);
+      }
+      return SizedBox.square(
+        dimension: 44,
+        child: IconButton(
+          tooltip: label,
+          onPressed: onTap,
+          color: active ? tokens.accent : tokens.mutedInk,
+          icon: Icon(icon, size: 20),
+        ),
+      );
+    }
+
+    final actions = TrackActionRow(
+      compact: compact,
+      ratings: ratings,
+      buttons: [
+        Builder(
+          builder: (buttonContext) => action(
+            favorited ? '已收藏' : '收藏',
+            favorited ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
+            onFavorite == null
+                ? null
+                : () => _handleFavoriteTap(buttonContext, ref),
+            active: favorited,
+          ),
+        ),
+        action('反馈', Icons.chat_bubble_outline_rounded, onFeedback),
+        if (onDetails != null)
+          action('详情', Icons.info_outline_rounded, onDetails),
+        action('复制信息', Icons.copy_rounded,
+            cur == null ? null : () => _copyTrackInfo(context)),
+      ],
+    );
+    return panelBuilder?.call(heading, actions) ??
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [heading, const SizedBox(height: 8), actions],
+        );
   }
 }
 
@@ -461,7 +498,8 @@ class _TextAction extends StatelessWidget {
 }
 
 class _PlayBar extends ConsumerWidget {
-  const _PlayBar({required this.onToggle});
+  const _PlayBar({required this.onToggle, required this.compact});
+  final bool compact;
 
   final VoidCallback onToggle;
 
@@ -478,15 +516,43 @@ class _PlayBar extends ConsumerWidget {
     final label = switch (phase) {
       PlaybackPhase.idle => '播放',
       PlaybackPhase.connecting => '连接中',
-      PlaybackPhase.online => '正在播放',
-      PlaybackPhase.buffering => '正在播放',
+      PlaybackPhase.online || PlaybackPhase.buffering => '暂停',
       PlaybackPhase.reconnecting => '重连中',
     };
 
+    final icon = busy
+        ? Icons.close_rounded
+        : playing
+            ? Icons.pause_rounded
+            : Icons.play_arrow_rounded;
+    if (compact) {
+      return Tooltip(
+        message: busy ? '取消连接' : label,
+        child: SizedBox.square(
+          dimension: 48,
+          child: Center(
+            child: Ink(
+              key: const ValueKey('mobile-play-disc'),
+              width: PlayerPanelLayout.mobileControlHeight,
+              height: PlayerPanelLayout.mobileControlHeight,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: scheme.primary,
+              ),
+              child: AnimatedSwitcher(
+                duration: ThmrMotion.quickOf(context),
+                child: Icon(icon,
+                    key: ValueKey(icon), size: 22, color: scheme.onPrimary),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    final radius = BorderRadius.circular(24);
+    final tint = scheme.primary.withValues(alpha: playing ? .20 : .06);
     return FocusOutline(
-        child: Material(
-      color: tokens.fieldBg,
-      borderRadius: BorderRadius.circular(8),
+      radius: 24,
       child: Semantics(
         label: busy
             ? '取消连接'
@@ -494,37 +560,61 @@ class _PlayBar extends ConsumerWidget {
                 ? '暂停播放'
                 : '播放',
         button: true,
-        child: InkWell(
-          onTap: onToggle,
-          borderRadius: BorderRadius.circular(8),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: tokens.panelBorder),
+        child: AnimatedContainer(
+          duration: ThmrMotion.of(context),
+          curve: ThmrMotion.enterCurve,
+          decoration: BoxDecoration(
+            borderRadius: radius,
+            border: Border.all(color: scheme.primary.withValues(alpha: .30)),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [tokens.accentSoft, tint, tokens.fieldBg],
+              stops: [0, playing ? .62 : .30, 1],
             ),
-            child: Row(
-              children: [
-                const SizedBox(
-                  width: 52,
-                  child: _ListeningClock(),
-                ),
-                const SizedBox(width: 12),
-                Expanded(child: AudioStrip(playing: playing, busy: busy)),
-                const SizedBox(width: 12),
-                Text(
-                  label,
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                        color: playing ? scheme.primary : tokens.mutedInk,
-                        fontWeight: FontWeight.w700,
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              onTap: onToggle,
+              borderRadius: radius,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(7, 5, 14, 5),
+                child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 36),
+                    child: Row(children: [
+                      CircleAvatar(
+                        radius: 16,
+                        backgroundColor: scheme.primary,
+                        foregroundColor: scheme.onPrimary,
+                        child: AnimatedSwitcher(
+                          duration: ThmrMotion.quickOf(context),
+                          child: Icon(icon, key: ValueKey(icon), size: 22),
+                        ),
                       ),
-                ),
-              ],
+                      const SizedBox(width: 7),
+                      Flexible(
+                          child: ExcludeSemantics(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 84),
+                          child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(label,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .labelLarge
+                                      ?.copyWith(
+                                          color: tokens.ink,
+                                          fontWeight: FontWeight.w700))),
+                        ),
+                      )),
+                    ])),
+              ),
             ),
           ),
         ),
       ),
-    ));
+    );
   }
 }
 
@@ -534,12 +624,18 @@ class _ListeningClock extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final elapsed = ref.watch(playbackProvider.select((s) => s.listenedSec));
-    return Text(
-      formatDuration(elapsed),
-      style: Theme.of(context).textTheme.labelLarge?.copyWith(
-        fontFeatures: const [FontFeature.tabularFigures()],
-        fontWeight: FontWeight.w700,
-      ),
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 88),
+      child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            formatDuration(elapsed),
+            style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                  color: Theme.of(context).thmr.mutedInk,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                  fontWeight: FontWeight.w500,
+                ),
+          )),
     );
   }
 }
@@ -552,11 +648,13 @@ class AudioStrip extends StatefulWidget {
     super.key,
     required this.playing,
     this.busy = false,
+    this.backdrop = false,
     this.source,
   });
 
   final bool playing;
   final bool busy;
+  final bool backdrop;
   final SpectrumSource? source;
 
   @override
@@ -686,7 +784,7 @@ class _AudioStripState extends State<AudioStrip> with WidgetsBindingObserver {
       final delta = target - _values[i];
       if (delta.abs() < .0005) continue;
       // 振幅上升和衰减使用不同的平滑系数。
-      final factor = real == null ? .22 : (delta > 0 ? .42 : .09);
+      final factor = real == null ? .22 : (delta > 0 ? .49 : .22);
       _values[i] += delta * factor;
       changed = true;
     }
@@ -706,8 +804,7 @@ class _AudioStripState extends State<AudioStrip> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final accent = Theme.of(context).colorScheme.primary;
     return LayoutBuilder(builder: (context, box) {
-      // 大致每 8 个逻辑像素分配一条频谱，并限制总条数。
-      final count = (box.maxWidth / 8).round().clamp(28, 110);
+      final count = (box.maxWidth / 6).round().clamp(12, 160);
       if (_values.length != count) {
         final old = _values;
         _values = List.generate(count, (i) => i < old.length ? old[i] : 0.08);
@@ -726,12 +823,25 @@ class _AudioStripState extends State<AudioStrip> with WidgetsBindingObserver {
                   values: _values,
                   color: accent,
                   playing: widget.playing,
+                  backdrop: widget.backdrop,
                   repaint: _frames,
                 ),
-                child: const SizedBox(width: double.infinity, height: 36),
+                child: SizedBox(
+                    width: double.infinity,
+                    height: widget.backdrop ? box.maxHeight : 36),
               ),
             ),
-            if (needsAction)
+            if (needsAction && widget.backdrop)
+              Positioned(
+                right: 0,
+                bottom: 0,
+                child: IconButton(
+                  tooltip: '重试实时频谱',
+                  icon: const Icon(Icons.graphic_eq_rounded, size: 18),
+                  onPressed: _retrySpectrum,
+                ),
+              )
+            else if (needsAction)
               box.maxWidth < 180
                   ? Tooltip(
                       message: '重试实时频谱',
@@ -763,43 +873,45 @@ class _SpectrumPainter extends CustomPainter {
     required this.values,
     required this.color,
     required this.playing,
+    required this.backdrop,
     required Listenable repaint,
   }) : super(repaint: repaint);
 
   final List<double> values;
   final Color color;
   final bool playing;
+  final bool backdrop;
 
   @override
   void paint(Canvas canvas, Size size) {
     final n = values.length;
     if (n == 0 || size.width <= 0) return;
     final slot = size.width / n;
-    final barW = math.min(slot, math.max(1.2, slot - 2.0));
-    final radius = Radius.circular(math.min(2.0, barW / 2));
-    final paint = Paint()..style = PaintingStyle.fill;
+    if (backdrop && !playing && values.every((v) => v < .09)) return;
+    final paint = Paint()
+      ..strokeWidth = math.min(1.45, slot * .44)
+      ..strokeCap = StrokeCap.round;
+    final center = size.height / 2;
+    // 曲名下的细线浅一些，右侧逐渐显色，末端收淡。
     for (var i = 0; i < n; i++) {
+      final x = (i + .5) * slot;
+      final t = x / size.width;
       final v = values[i].clamp(0.0, 1.0);
-      final h = 2.0 + 32.0 * v;
-      paint.color = color.withValues(alpha: playing ? 0.4 + 0.6 * v : 0.22);
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(
-            i * slot + (slot - barW) / 2,
-            (size.height - h) / 2,
-            barW,
-            h,
-          ),
-          radius,
-        ),
-        paint,
-      );
+      final envelope = .42 + .58 * math.sin(math.pi * t);
+      final amplitude = math.min(1.0, v * 1.12);
+      final h = .55 + (center - 1.5) * envelope * amplitude;
+      final fade = math.min(1.0, (1 - t) * 7);
+      final contrast = backdrop ? (.18 + .48 * t) * fade : .76;
+      paint.color =
+          color.withValues(alpha: contrast * (playing ? .52 + .48 * v : .22));
+      canvas.drawLine(Offset(x, center - h), Offset(x, center + h), paint);
     }
   }
 
   // 包络数组就地更新，通过 repaint Listenable 通知画笔重绘。
   @override
   bool shouldRepaint(_SpectrumPainter oldDelegate) =>
+      backdrop != oldDelegate.backdrop ||
       values != oldDelegate.values ||
       color != oldDelegate.color ||
       playing != oldDelegate.playing;
@@ -845,45 +957,24 @@ class _VolumeControlState extends ConsumerState<_VolumeControl> {
     if (!widget.desktopInline) {
       // 移动端用紧凑的音量图标打开滑杆弹层。
       final muted = volume <= 0;
-      return Align(
-        alignment: Alignment.centerLeft,
-        child: VolumeWheelControl(
-          value: volume,
-          onChanged: (v) => ref.read(playbackProvider.notifier).setVolume(v),
-          child: FocusOutline(
-              child: InkWell(
-            borderRadius: BorderRadius.circular(8),
-            onTap: () => showModalBottomSheet<void>(
-              sheetAnimationStyle: ThmrMotion.style(context),
-              context: context,
-              builder: (sheetContext) => const _VolumeSheet(),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    muted
-                        ? Icons.volume_off_rounded
-                        : volume < 50
-                            ? Icons.volume_down_rounded
-                            : Icons.volume_up_rounded,
-                    size: 18,
-                    color: Theme.of(context).thmr.mutedInk,
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    '音量 ${volume.round()}%',
-                    style: Theme.of(context)
-                        .textTheme
-                        .labelSmall
-                        ?.copyWith(color: Theme.of(context).thmr.mutedInk),
-                  ),
-                ],
-              ),
-            ),
-          )),
+      return VolumeWheelControl(
+        value: volume,
+        onChanged: (v) => ref.read(playbackProvider.notifier).setVolume(v),
+        child: IconButton(
+          tooltip: '音量 ${volume.round()}%',
+          onPressed: () => showModalBottomSheet<void>(
+            sheetAnimationStyle: ThmrMotion.style(context),
+            context: context,
+            builder: (sheetContext) => const _VolumeSheet(),
+          ),
+          icon: Icon(
+              muted
+                  ? Icons.volume_off_rounded
+                  : volume < 50
+                      ? Icons.volume_down_rounded
+                      : Icons.volume_up_rounded,
+              size: 22,
+              color: Theme.of(context).thmr.mutedInk),
         ),
       );
     }

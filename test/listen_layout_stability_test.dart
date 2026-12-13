@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:thmr_app/core/models/models.dart';
 import 'package:thmr_app/core/player/playback_controller.dart';
+import 'package:thmr_app/core/state/settings_provider.dart';
 import 'package:thmr_app/core/state/station_provider.dart';
 import 'package:thmr_app/core/theme/thmr_theme.dart';
 import 'package:thmr_app/features/listen/widgets/bitrate_row.dart';
@@ -37,11 +38,86 @@ class _Station extends StateNotifier<StationUiState> implements StationPoller {
 class _Playback extends StateNotifier<PlaybackState>
     implements PlaybackController {
   _Playback() : super(const PlaybackState());
+  int toggles = 0;
+  @override
+  Future<void> toggle(String? streamUrl) async {
+    toggles++;
+  }
+
+  void setPhase(PlaybackPhase phase) {
+    state = state.copyWith(phase: phase, listenedSec: 36001);
+  }
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 void main() {
+  testWidgets('小屏播放条在大字和长时间收听时保留图标、频谱和计时', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final playback = _Playback();
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        stationProvider.overrideWith((ref) => _Station()),
+        playbackProvider.overrideWith((ref) => playback),
+        streamUrlProvider.overrideWithValue('https://radio.test/live'),
+      ],
+      child: MaterialApp(
+        theme: ThmrTheme.light(),
+        home: Scaffold(
+            body: MediaQuery(
+          data: const MediaQueryData(
+              textScaler: TextScaler.linear(2), disableAnimations: true),
+          child: SingleChildScrollView(
+            child: SizedBox(width: 320, child: NowPlayingPanel(status: status)),
+          ),
+        )),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    for (final (phase, icon) in [
+      (PlaybackPhase.idle, Icons.play_arrow_rounded),
+      (PlaybackPhase.connecting, Icons.close_rounded),
+      (PlaybackPhase.online, Icons.pause_rounded),
+    ]) {
+      playback.setPhase(phase);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      final bar = find
+          .ancestor(of: find.byIcon(icon), matching: find.byType(InkWell))
+          .first;
+      final waveform = tester.getRect(find.byType(AudioStrip));
+      final disc =
+          tester.getRect(find.byKey(const ValueKey('mobile-play-disc')));
+      expect(disc.size, Size.square(waveform.height));
+      expect(disc.center.dy, waveform.center.dy);
+      expect(waveform.left, greaterThan(disc.right));
+      expect(waveform.center.dy, closeTo(tester.getCenter(bar).dy, 1));
+      final time = tester.getRect(find.text('600:01'));
+      expect(tester.getRect(bar).contains(time.center), isTrue);
+      for (final point in [
+        disc.center,
+        waveform.center,
+        Offset((waveform.right + time.left) / 2, time.center.dy),
+        time.center,
+      ]) {
+        final before = playback.toggles;
+        await tester.tapAt(point);
+        await tester.pump();
+        expect(playback.toggles, before + 1);
+      }
+      expect(tester.getSize(bar).height, greaterThanOrEqualTo(48));
+      expect(tester.getSize(find.byType(AudioStrip)).width, greaterThan(0));
+      expect(tester.takeException(), isNull);
+    }
+    final beforeVolume = playback.toggles;
+    await tester.tap(find.byTooltip('音量 100%'));
+    await tester.pumpAndSettle();
+    expect(playback.toggles, beforeVolume);
+    expect(find.text('播放音量'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   for (final size in [const Size(375, 800), const Size(667, 375)]) {
     testWidgets('queue fits portrait and landscape with large text at $size',
         (tester) async {
@@ -93,12 +169,21 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.getSize(find.byType(PlayerPanelLayout)).height,
           closeTo(placeholder.height, 1));
+      final actions = tester.getRect(find.byType(TrackActionRow));
+      final play = tester.getRect(find.byIcon(Icons.play_arrow_rounded));
+      if (wide) {
+        expect(play.bottom, lessThan(actions.top));
+      } else {
+        expect(actions.bottom, lessThan(play.top));
+        expect(find.byTooltip('复制信息'), findsOneWidget);
+        expect(find.byTooltip('收藏'), findsOneWidget);
+        if (width >= 375) expect(actions.height, lessThanOrEqualTo(48));
+      }
       expect(tester.takeException(), isNull);
     });
   }
 
-  testWidgets('small player gives quality controls space below the divider',
-      (tester) async {
+  testWidgets('手机端操作可点击，音量弹层和码率选择保持可用', (tester) async {
     tester.view.physicalSize = const Size(375, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -113,13 +198,27 @@ void main() {
             theme: ThmrTheme.dark(),
             home: Scaffold(body: NowPlayingPanel(status: status)))));
     await tester.pumpAndSettle();
-    final divider = tester.getRect(find.byType(Divider));
+    final divider = tester.getRect(find.byType(Divider).last);
     final quality = tester.getRect(find.byType(BitrateRow));
     expect(quality.top - divider.bottom, greaterThanOrEqualTo(12));
     expect(
         tester.getRect(find.text('歌手')).top -
             tester.getRect(find.text('曲目')).bottom,
         closeTo(6, 1));
+    for (final label in ['收藏', '反馈', '详情', '复制信息']) {
+      expect(find.byTooltip(label).hitTestable(), findsOneWidget);
+    }
+    await tester.tap(find.byTooltip('音量 100%'));
+    await tester.pumpAndSettle();
+    expect(find.text('播放音量'), findsOneWidget);
+    Navigator.pop(tester.element(find.text('播放音量')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('96k'));
+    await tester.pumpAndSettle();
+    final container = ProviderScope.containerOf(
+        tester.element(find.byType(BitrateRow)),
+        listen: false);
+    expect(container.read(settingsProvider).bitrateFor('test'), '96k');
     expect(tester.takeException(), isNull);
   });
 
