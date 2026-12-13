@@ -60,9 +60,7 @@ class BrowserLogin {
         },
         fragment: '',
       );
-      if (!await open(loginUri).timeout(const Duration(seconds: 15))) {
-        throw const BrowserLoginException('无法打开系统浏览器，请检查默认浏览器设置');
-      }
+      await _launchBrowser(loginUri);
 
       final result = await _callback.future.timeout(timeout);
       if (result == null) return null;
@@ -84,6 +82,17 @@ class BrowserLogin {
       _api.close();
       await _closeServer(force: false);
     }
+  }
+
+  Future<void> _launchBrowser(Uri uri) async {
+    try {
+      if (await open(uri).timeout(const Duration(seconds: 15))) return;
+    } on TimeoutException {
+      throw const BrowserLoginException('打开系统浏览器超时，请重试');
+    } catch (_) {
+      // 各平台的启动器可能返回 false 或抛出异常，统一给出浏览器设置提示。
+    }
+    throw const BrowserLoginException('无法打开系统浏览器，请检查默认浏览器设置');
   }
 
   void cancel() {

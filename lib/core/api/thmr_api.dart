@@ -130,9 +130,14 @@ class ThmrApi {
   Future<void> checkDesktopLoginAvailable() async {
     final response = await _dio.head<Object?>('/api/auth/desktop/login',
         options: Options(
+            responseType: ResponseType.plain,
             followRedirects: false,
             validateStatus: (status) => status != null));
-    if (response.statusCode != 204) _throwApiError(response);
+    // 部分代理按 GET 校验无参数的 HEAD（400），或不支持 HEAD（405）。
+    // 这两种响应都不能说明带完整参数的浏览器登录页不可用。
+    if (!const {204, 400, 405}.contains(response.statusCode)) {
+      _throwApiError(response);
+    }
   }
 
   Future<String> exchangeDesktopLoginCode(String code, String verifier) async {

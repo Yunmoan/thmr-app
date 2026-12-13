@@ -122,16 +122,54 @@ void main() {
     expect(exchanges, isEmpty);
   });
 
-  test('does not open the browser if the backend has no handoff endpoint',
-      () async {
-    probeStatus = HttpStatus.notFound;
+  for (final status in [HttpStatus.badRequest, HttpStatus.methodNotAllowed]) {
+    test('无参数 HEAD 返回 $status 时仍打开带完整参数的登录页并完成回调', () async {
+      probeStatus = status;
+      var launches = 0;
+      final login = BrowserLogin(
+        baseUrl: getBaseUrl(),
+        open: (url) async {
+          launches++;
+          expect(url.path, '/api/auth/desktop/login');
+          expect(url.queryParameters['challenge'], hasLength(43));
+          final response = await callback(url, {
+            'state': url.queryParameters['state']!,
+            'code': List.filled(43, 'x').join(),
+          });
+          expect(response.statusCode, HttpStatus.ok);
+          return true;
+        },
+      );
+      expect(await login.run(), 'app-session');
+      expect(launches, 1);
+      expect(exchanges, hasLength(1));
+    });
+  }
+
+  for (final status in [HttpStatus.notFound, HttpStatus.serviceUnavailable]) {
+    test('服务明确不可用（$status）时保留登录提示', () async {
+      probeStatus = status;
+      final login = BrowserLogin(
+        baseUrl: getBaseUrl(),
+        open: (_) async =>
+            fail('unsupported backend should not open a browser'),
+      );
+      await expectLater(
+          login.run(),
+          throwsA(isA<BrowserLoginException>()
+              .having((error) => error.message, 'message', contains('暂未启用'))));
+    });
+  }
+
+  test('系统启动浏览器抛出异常时提示检查浏览器设置', () async {
     final login = BrowserLogin(
       baseUrl: getBaseUrl(),
-      open: (_) async => fail('unsupported backend should not open a browser'),
+      open: (_) async => throw StateError('launch failed'),
     );
     await expectLater(
         login.run(),
         throwsA(isA<BrowserLoginException>()
-            .having((error) => error.message, 'message', contains('暂未启用'))));
+            .having((error) => error.message, 'message', contains('默认浏览器'))));
+    expect(exchanges, isEmpty);
   });
 }
