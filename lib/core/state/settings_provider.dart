@@ -58,6 +58,7 @@ class AppSettings {
   final Map<String, String> bitrateByStation;
   final String? selectedStationId;
   final bool autoPlay;
+  final bool voteNotifications;
   final AccentTheme accentTheme;
   final MiniEdgeHideMode miniEdgeHideMode;
   final bool miniShowIllustration;
@@ -72,6 +73,7 @@ class AppSettings {
     this.bitrateByStation = const {},
     this.selectedStationId,
     this.autoPlay = false,
+    this.voteNotifications = true,
     this.accentTheme = AccentTheme.reimu,
     this.miniEdgeHideMode = MiniEdgeHideMode.compact,
     this.miniShowIllustration = true,
@@ -87,6 +89,7 @@ class AppSettings {
     Map<String, String>? bitrateByStation,
     String? selectedStationId,
     bool? autoPlay,
+    bool? voteNotifications,
     AccentTheme? accentTheme,
     MiniEdgeHideMode? miniEdgeHideMode,
     bool? miniShowIllustration,
@@ -99,6 +102,7 @@ class AppSettings {
         bitrateByStation: bitrateByStation ?? this.bitrateByStation,
         selectedStationId: selectedStationId ?? this.selectedStationId,
         autoPlay: autoPlay ?? this.autoPlay,
+        voteNotifications: voteNotifications ?? this.voteNotifications,
         accentTheme: accentTheme ?? this.accentTheme,
         miniEdgeHideMode: miniEdgeHideMode ?? this.miniEdgeHideMode,
         miniShowIllustration: miniShowIllustration ?? this.miniShowIllustration,
@@ -140,6 +144,7 @@ class SettingsController extends StateNotifier<AppSettings> {
     );
     state = AppSettings(
       autoPlay: autoPlay,
+      voteNotifications: prefs.getBool('voteNotifications') ?? true,
       selectedStationId: prefs.getString('selectedStationId'),
       radioSource: RadioSourcePreference.values.firstWhere(
         (source) => source.name == prefs.getString('radioSource'),
@@ -184,6 +189,13 @@ class SettingsController extends StateNotifier<AppSettings> {
     state = state.copyWith(accentTheme: theme);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setInt('accentTheme', theme.index);
+  }
+
+  Future<void> setVoteNotifications(bool value) async {
+    _revision++;
+    state = state.copyWith(voteNotifications: value);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('voteNotifications', value);
   }
 
   Future<void> setAutoPlay(bool value) async {

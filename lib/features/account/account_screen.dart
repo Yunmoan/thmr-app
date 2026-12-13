@@ -12,6 +12,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../core/state/auth_provider.dart';
 import '../../core/state/settings_provider.dart';
+import '../../core/state/vote_notifications.dart';
 import '../../core/theme/thmr_theme.dart';
 import '../../core/theme/thmr_colors.dart' show ThmrTokens;
 import '../../core/update/app_update.dart';
@@ -189,6 +190,51 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                     )),
                   ],
                 ),
+                const Divider(height: 22),
+                SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  secondary: Icon(Icons.notifications_outlined,
+                      size: 20, color: tokens.mutedInk),
+                  title: Text('切歌投票发起提醒',
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w600, color: tokens.ink)),
+                  subtitle: Text(
+                      settings.voteNotifications &&
+                              ref.watch(votePermissionProvider).asData?.value ==
+                                  false
+                          ? '通知不可用，请检查系统通知权限'
+                          : '收听时，其他听众发起投票会收到系统通知',
+                      style: Theme.of(context)
+                          .textTheme
+                          .labelSmall
+                          ?.copyWith(color: tokens.mutedInk)),
+                  value: settings.voteNotifications,
+                  onChanged: (v) => ref
+                      .read(settingsProvider.notifier)
+                      .setVoteNotifications(v),
+                ),
+                if (settings.voteNotifications &&
+                    ref.watch(votePermissionProvider).asData?.value == true)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      icon: const Icon(Icons.notifications_active_outlined,
+                          size: 18),
+                      label: const Text('发送测试通知'),
+                      onPressed: () async {
+                        final sent =
+                            await ref.read(voteNotificationSenderProvider)(
+                                7103, 'THMR 通知测试', '这是一条本地通知，用于检查切歌投票提醒。');
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showThmrSnackBar(
+                            context,
+                            SnackBar(
+                                content: Text(sent
+                                    ? '已提交给系统。若未弹出，请检查通知横幅和勿扰模式。'
+                                    : '发送失败，请检查系统通知权限。')));
+                      },
+                    ),
+                  ),
               ],
             ),
           ),

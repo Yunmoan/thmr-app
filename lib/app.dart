@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'core/state/vote_notifications.dart';
 
 import 'core/platform/desktop_window.dart';
 import 'core/state/settings_provider.dart';
@@ -24,6 +25,7 @@ class ThmrApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(voteNotificationsProvider);
     final mode = ref.watch(settingsProvider.select((s) => s.themeMode));
     final (light, dark) = ref.watch(appThemesProvider);
     final navigatorKey = ref.watch(appNavigatorKeyProvider);

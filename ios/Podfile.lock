@@ -14,6 +14,8 @@ PODS:
   - flutter_inappwebview_ios/Core (0.0.1):
     - Flutter
     - OrderedSet (~> 6.0.3)
+  - flutter_local_notifications (0.0.1):
+    - Flutter
   - flutter_secure_storage (6.0.0):
     - Flutter
   - gamepads_darwin (0.1.1):
@@ -42,6 +44,7 @@ DEPENDENCIES:
   - file_picker (from `.symlinks/plugins/file_picker/ios`)
   - Flutter (from `Flutter`)
   - flutter_inappwebview_ios (from `.symlinks/plugins/flutter_inappwebview_ios/ios`)
+  - flutter_local_notifications (from `.symlinks/plugins/flutter_local_notifications/ios`)
   - flutter_secure_storage (from `.symlinks/plugins/flutter_secure_storage/ios`)
   - gamepads_darwin (from `.symlinks/plugins/gamepads_darwin/darwin`)
   - media_kit_libs_ios_audio (from `.symlinks/plugins/media_kit_libs_ios_audio/ios`)
@@ -67,6 +70,8 @@ EXTERNAL SOURCES:
     :path: Flutter
   flutter_inappwebview_ios:
     :path: ".symlinks/plugins/flutter_inappwebview_ios/ios"
+  flutter_local_notifications:
+    :path: ".symlinks/plugins/flutter_local_notifications/ios"
   flutter_secure_storage:
     :path: ".symlinks/plugins/flutter_secure_storage/ios"
   gamepads_darwin:
@@ -92,6 +97,7 @@ SPEC CHECKSUMS:
   file_picker: 9e4c55a49b5bec4a3cc3c01410ce11348811c551
   Flutter: 71a624a5bc0c04062bf19101d501e466baf2fb47
   flutter_inappwebview_ios: 6f63631e2c62a7c350263b13fa5427aedefe81d4
+  flutter_local_notifications: cec34fb5c585a06a0701a96abbe1bba566aa4493
   flutter_secure_storage: d33dac7ae2ea08509be337e775f6b59f1ff45f12
   gamepads_darwin: 3cc9b8e6a426627c6615f3b3eae57c5c6ad72010
   media_kit_libs_ios_audio: 8f39d96a9c630685dfb844c289bd1d114c486fb3
