@@ -7,13 +7,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/player/playback_controller.dart';
 import '../../core/state/station_provider.dart';
-import '../../core/theme/thmr_motion.dart';
 import '../../core/theme/thmr_theme.dart';
 
-/// iOS 26 原生液态玻璃悬浮底栏与迷你播放条。
+/// iOS 26 原生液态玻璃悬浮底栏（系统 UITabBar）与悬浮迷你播放条。
 ///
-/// 通过 `UiKitView` 承载原生 `UIGlassContainerEffect` / `UIGlassEffect`，
-/// 仅在 `usesIosLiquidGlass(ref)` 为真时启用。
+/// 通过 `UiKitView` 承载系统原生 `UITabBar`（自带放大镜液态透镜与拖拽交互）及
+/// 独立的 `UIGlassEffect` 迷你播放条，仅在 `usesIosLiquidGlass(ref)` 为真时启用。
 class IosLiquidGlassDock extends ConsumerStatefulWidget {
   const IosLiquidGlassDock({
     super.key,
@@ -25,8 +24,8 @@ class IosLiquidGlassDock extends ConsumerStatefulWidget {
   });
 
   static const viewType = 'thmr/ios_liquid_dock';
-  static const double navOnlyHeight = 70;
-  static const double withPlayerHeight = 136;
+  static const double navOnlyHeight = 76;
+  static const double withPlayerHeight = 142;
 
   final List<String> labels;
   final int selectedIndex;
@@ -129,15 +128,11 @@ class _IosLiquidGlassDockState extends ConsumerState<IosLiquidGlassDock> {
     final targetHeight = widget.showPlayer
         ? IosLiquidGlassDock.withPlayerHeight
         : IosLiquidGlassDock.navOnlyHeight;
-    final duration = MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : ThmrMotion.duration;
 
+    // 避免在 Flutter 侧逐帧动画缩放 UiKitView 尺寸引发合成残影，进出动效交由原生 UIKit 弹簧驱动。
     return SafeArea(
       top: false,
-      child: AnimatedContainer(
-        duration: duration,
-        curve: ThmrMotion.enterCurve,
+      child: SizedBox(
         height: targetHeight,
         child: UiKitView(
           key: const ValueKey('ios-liquid-glass-dock'),
