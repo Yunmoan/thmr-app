@@ -11,11 +11,13 @@ import '../../core/player/audio_engine.dart';
 import '../../core/platform/desktop_window.dart';
 import '../../core/platform/desktop_tray.dart';
 import '../../core/platform/linux_tray.dart';
+import '../../core/platform/mobile_presentation.dart';
 import '../../core/player/shared_radio_stream.dart';
 import '../../core/player/spectrum_linux.dart';
 import '../../core/state/settings_provider.dart';
 import '../../core/state/station_provider.dart';
 import '../../core/state/radio_source_provider.dart';
+import '../../shared/widgets/ios_liquid_glass_dock.dart';
 import '../../shared/widgets/player_dock_bar.dart';
 import '../../shared/widgets/persistent_tab_page.dart';
 import '../../shared/widgets/focus_outline.dart';
@@ -375,9 +377,12 @@ class _HomeShellState extends ConsumerState<HomeShell> with WindowListener {
         child: Stack(children: [
       LayoutBuilder(builder: (context, constraints) {
         final wide = constraints.maxWidth >= 980;
+        final liquidGlass = !wide && usesIosLiquidGlass(ref);
         final dock = _dockBar(compact: !wide);
         return Scaffold(
           backgroundColor: Colors.transparent,
+          // iOS 26 液态玻璃底栏悬浮在内容上方，开启 extendBody 让页面与壁纸延伸到底栏背后以呈现真实折射。
+          extendBody: liquidGlass,
           body: Row(
             children: [
               if (wide) ...[
@@ -430,17 +435,25 @@ class _HomeShellState extends ConsumerState<HomeShell> with WindowListener {
           ),
           bottomNavigationBar: wide
               ? null
-              : Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    dock,
-                    _ThmrNavBar(
-                      destinations: _destinations,
-                      index: _index,
-                      onChanged: _switchTo,
+              : liquidGlass
+                  ? IosLiquidGlassDock(
+                      labels: [for (final d in _destinations) d.label],
+                      selectedIndex: index,
+                      showPlayer: index != 0,
+                      onSelectTab: _switchTo,
+                      onOpenPlayer: () => _switchTo(0),
+                    )
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        dock,
+                        _ThmrNavBar(
+                          destinations: _destinations,
+                          index: _index,
+                          onChanged: _switchTo,
+                        ),
+                      ],
                     ),
-                  ],
-                ),
         );
       }),
     ]));

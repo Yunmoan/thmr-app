@@ -60,7 +60,10 @@ Future<void> main(List<String> args) async {
   }
 
   final container = ProviderContainer();
-  if (hasIosPresentation) unawaited(container.read(iosIsPadProvider.future));
+  if (hasIosPresentation) {
+    unawaited(container.read(iosIsPadProvider.future));
+    unawaited(container.read(iosLiquidGlassSupportedProvider.future));
+  }
   await Future.wait([
     container.read(settingsProvider.notifier).ready,
     container.read(largeScreenSettingsProvider.notifier).ready,

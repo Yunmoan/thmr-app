@@ -33,30 +33,37 @@ class ThmrMenuButton<T> extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ios = hasIosPresentation;
+    final liquidGlass = usesIosLiquidGlass(ref);
+    final phone = ios && usesPhoneLayout(context, ref);
     final theme = Theme.of(context);
-    if (ios && usesPhoneLayout(context, ref)) {
+    if (phone || liquidGlass) {
       return FocusOutline(
         radius: 10,
         child: Tooltip(
           message: tooltip,
-          child: CupertinoButton(
-            padding: EdgeInsets.zero,
-            minimumSize: const Size.square(44),
-            foregroundColor: theme.thmr.ink,
-            pressedOpacity: .65,
-            onPressed: !enabled
-                ? null
-                : () async {
-                    final items = itemBuilder(context);
-                    if (items.isEmpty) return;
-                    final value = await _showPhoneMenu(
-                      context,
-                      tooltip,
-                      _iosItems(context, items, initialValue),
-                    );
-                    if (value != null && context.mounted) onSelected(value);
-                  },
-            child: child ?? icon!,
+          child: Builder(
+            builder: (buttonContext) => CupertinoButton(
+              padding: EdgeInsets.zero,
+              minimumSize: const Size.square(44),
+              foregroundColor: theme.thmr.ink,
+              pressedOpacity: .65,
+              onPressed: !enabled
+                  ? null
+                  : () async {
+                      final items = itemBuilder(buttonContext);
+                      if (items.isEmpty) return;
+                      await _presentIosMenu(
+                        context: buttonContext,
+                        title: tooltip,
+                        items: items,
+                        initialValue: initialValue,
+                        liquidGlass: liquidGlass,
+                        usePopover: !phone,
+                        onSelected: onSelected,
+                      );
+                    },
+              child: child ?? icon!,
+            ),
           ),
         ),
       );
@@ -91,11 +98,34 @@ Future<T?> showThmrMenu<T>({
   required WidgetRef ref,
   required String label,
   required List<PopupMenuItem<T>> items,
-}) {
+}) async {
   final ios = hasIosPresentation;
+  final liquidGlass = usesIosLiquidGlass(ref, listen: false);
+  final phone = ios && usesPhoneLayout(context, ref, listen: false);
   final theme = Theme.of(context);
+  if (liquidGlass) {
+    final nativeItems = _buildNativeMenuItems(items, null);
+    if (nativeItems != null) {
+      final pickedIndex = await MobilePresentation().showNativeMenu(
+        title: label,
+        items: nativeItems,
+        isDark: theme.brightness == Brightness.dark,
+        accentColor: theme.colorScheme.primary.toARGB32(),
+        usePopover: !phone,
+        anchor: !phone ? _anchorRectFor(context) : null,
+      );
+      if (pickedIndex == null ||
+          pickedIndex < 0 ||
+          pickedIndex >= items.length) {
+        return null;
+      }
+      final picked = items[pickedIndex];
+      picked.onTap?.call();
+      return picked.value;
+    }
+  }
   final menuItems = ios ? _iosItems<T>(context, items, null) : items;
-  if (ios && usesPhoneLayout(context, ref, listen: false)) {
+  if (phone) {
     return _showPhoneMenu(context, label, menuItems);
   }
   final overlay = Navigator.of(context).overlay!.context.findRenderObject();
@@ -123,6 +153,145 @@ Future<T?> showThmrMenu<T>({
     },
     items: menuItems,
   );
+}
+
+/// iOS 端优先在 iOS 26+ 使用原生液态玻璃菜单，无法提取文案或旧系统时回退 Flutter 菜单。
+Future<void> _presentIosMenu<T>({
+  required BuildContext context,
+  required String title,
+  required List<PopupMenuItem<T>> items,
+  required T? initialValue,
+  required bool liquidGlass,
+  required bool usePopover,
+  required ValueChanged<T> onSelected,
+}) async {
+  final theme = Theme.of(context);
+  if (liquidGlass) {
+    final nativeItems = _buildNativeMenuItems(items, initialValue);
+    if (nativeItems != null) {
+      final pickedIndex = await MobilePresentation().showNativeMenu(
+        title: title,
+        items: nativeItems,
+        isDark: theme.brightness == Brightness.dark,
+        accentColor: theme.colorScheme.primary.toARGB32(),
+        usePopover: usePopover,
+        anchor: usePopover ? _anchorRectFor(context) : null,
+      );
+      if (pickedIndex == null ||
+          pickedIndex < 0 ||
+          pickedIndex >= items.length ||
+          !context.mounted) {
+        return;
+      }
+      final picked = items[pickedIndex];
+      picked.onTap?.call();
+      if (picked.value != null && context.mounted) {
+        onSelected(picked.value as T);
+      }
+      return;
+    }
+  }
+  final styledItems = _iosItems(context, items, initialValue);
+  final value = await _showPhoneMenu(context, title, styledItems);
+  if (value != null && context.mounted) {
+    onSelected(value);
+  }
+}
+
+Rect? _anchorRectFor(BuildContext context) {
+  if (!context.mounted) return null;
+  final renderObject = context.findRenderObject();
+  if (renderObject is! RenderBox || !renderObject.attached || !renderObject.hasSize) {
+    return null;
+  }
+  final topLeft = renderObject.localToGlobal(Offset.zero);
+  return topLeft & renderObject.size;
+}
+
+List<NativeMenuItem>? _buildNativeMenuItems<T>(
+  List<PopupMenuItem<T>> items,
+  T? initialValue,
+) {
+  final result = <NativeMenuItem>[];
+  for (var i = 0; i < items.length; i++) {
+    final item = items[i];
+    final label = _extractMenuItemLabel(item.child);
+    if (label == null || label.isEmpty) return null;
+    final selected =
+        (initialValue != null && item.value == initialValue) ||
+            _hasSelectedSemantics(item.child);
+    result.add(NativeMenuItem(
+      index: i,
+      label: label,
+      enabled: item.enabled,
+      selected: selected,
+    ));
+  }
+  return result;
+}
+
+String? _extractMenuItemLabel(Widget? widget) {
+  if (widget == null) return null;
+  if (widget is Text) {
+    final text = widget.data ?? widget.textSpan?.toPlainText();
+    final trimmed = text?.trim();
+    return (trimmed == null || trimmed.isEmpty) ? null : trimmed;
+  }
+  if (widget is RichText) {
+    final trimmed = widget.text.toPlainText().trim();
+    return trimmed.isEmpty ? null : trimmed;
+  }
+  if (widget is AncestorFocusOutline) {
+    return _extractMenuItemLabel(widget.child);
+  }
+  if (widget is FocusOutline) {
+    return _extractMenuItemLabel(widget.child);
+  }
+  if (widget is Container) {
+    return _extractMenuItemLabel(widget.child);
+  }
+  if (widget is SingleChildRenderObjectWidget) {
+    return _extractMenuItemLabel(widget.child);
+  }
+  if (widget is ProxyWidget) {
+    return _extractMenuItemLabel(widget.child);
+  }
+  if (widget is Flex) {
+    final parts = <String>[];
+    for (final child in widget.children) {
+      final part = _extractMenuItemLabel(child);
+      if (part != null && part.isNotEmpty) parts.add(part);
+    }
+    return parts.isEmpty ? null : parts.join(' ');
+  }
+  return null;
+}
+
+bool _hasSelectedSemantics(Widget? widget) {
+  if (widget == null) return false;
+  if (widget is Semantics) {
+    if (widget.properties.selected == true) return true;
+    return _hasSelectedSemantics(widget.child);
+  }
+  if (widget is AncestorFocusOutline) {
+    return _hasSelectedSemantics(widget.child);
+  }
+  if (widget is FocusOutline) {
+    return _hasSelectedSemantics(widget.child);
+  }
+  if (widget is Container) {
+    return _hasSelectedSemantics(widget.child);
+  }
+  if (widget is SingleChildRenderObjectWidget) {
+    return _hasSelectedSemantics(widget.child);
+  }
+  if (widget is ProxyWidget) {
+    return _hasSelectedSemantics(widget.child);
+  }
+  if (widget is Flex) {
+    return widget.children.any(_hasSelectedSemantics);
+  }
+  return false;
 }
 
 const _padMenuWidth = BoxConstraints(minWidth: 184, maxWidth: 312);
