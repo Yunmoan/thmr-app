@@ -138,8 +138,8 @@ jobs:
           )
           picked=
           for mirror in "${mirrors[@]}"; do
-            if curl -fsSL --max-time 12 -o /dev/null "$mirror/dists/noble/InRelease" &&
-               curl -fsSL --max-time 12 -o /dev/null "$mirror/dists/noble-security/InRelease"; then
+            if curl -4 -fsSL --max-time 12 -o /dev/null "$mirror/dists/noble/InRelease" &&
+               curl -4 -fsSL --max-time 12 -o /dev/null "$mirror/dists/noble-security/InRelease"; then
               picked=$mirror
               break
             fi
@@ -154,7 +154,7 @@ jobs:
               sudo sed -i -E "s|mirror\+file:/etc/apt/apt-mirrors\.txt|$picked/|g" "$file"
             fi
           done
-          printf 'Acquire::Retries "2";\nAcquire::http::Timeout "60";\nAcquire::https::Timeout "60";\n' \
+          printf 'Acquire::ForceIPv4 "true";\nAcquire::Retries "2";\nAcquire::http::Timeout "60";\nAcquire::https::Timeout "60";\n' \
             | sudo tee /etc/apt/apt.conf.d/zz-thmr-apt >/dev/null
           grep -n 'URIs:' /etc/apt/sources.list.d/ubuntu.sources || true
       - name: Install native dependencies
