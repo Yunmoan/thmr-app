@@ -36,6 +36,9 @@ jobs:
       build_android: ${{ steps.changes.outputs.build_android }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          # 拉取合并提交及其第一父提交，确保路径分类与当前构建快照基线一致。
+          fetch-depth: 2
       - name: Classify changed files for PR builds
         id: changes
         run: python3 tool/ci_changed_platforms.py

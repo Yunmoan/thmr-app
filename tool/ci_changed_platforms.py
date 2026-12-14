@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""根据 PR 变更文件路径判断需要构建的桌面/Android 平台。
+"""根据 PR 变更文件路径判断需要构建的各端平台。
 
 非 PR 事件（推送 main、打发布标签、手动触发）默认构建全部平台。
-PR 阶段若无法获取差异，出于安全兜底同样构建全部平台。
+PR 阶段基于合并提交与第一父提交计算差异；若无法获取准确基线，出于安全兜底同样构建全部平台。
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ import subprocess
 import sys
 from collections.abc import Iterable
 
-PLATFORMS = ('linux', 'macos', 'windows', 'android')
+PLATFORMS = ('linux', 'macos', 'windows', 'android', 'ios')
 
 _IGNORED_EXACT = {
     'LICENSE',
@@ -22,11 +22,14 @@ _IGNORED_EXACT = {
     'devtools_options.yaml',
     'tool/ci_changed_platforms.py',
     'tool/test_ci_changed_platforms.py',
+    '.github/workflows/ios-testflight.yml',
+    '.github/workflows/finalize-release.yml',
+}
+
+_IOS_EXACT = {
     'tool/build_ios.sh',
     'tool/prepare_ios_signing.py',
     '.github/workflows/ios.yml',
-    '.github/workflows/ios-testflight.yml',
-    '.github/workflows/finalize-release.yml',
 }
 
 
@@ -43,13 +46,12 @@ def classify_changed_paths(paths: Iterable[str]) -> dict[str, bool]:
         if not path:
             continue
 
-        # 纯文档、仓库元数据、独立 iOS 路径及本分类脚本本身不触发桌面/Android 打包。
+        # 纯文档、仓库元数据、发布流程及本分类脚本本身不触发客户端打包。
         if (
             path in _IGNORED_EXACT
             or path.endswith('.md')
             or path.startswith('docs/')
             or path.startswith('.vscode/')
-            or path.startswith('ios/')
         ):
             continue
 
@@ -57,7 +59,7 @@ def classify_changed_paths(paths: Iterable[str]) -> dict[str, bool]:
         if path.startswith('test/') and not path.startswith('test/native/'):
             continue
 
-        # 单平台原生目录与对应辅助测试脚本仅触发所属平台。
+        # 单平台原生目录与对应脚本仅触发所属平台。
         if (
             path.startswith('linux/')
             or path.startswith('tool/test_linux_')
@@ -86,30 +88,74 @@ def classify_changed_paths(paths: Iterable[str]) -> dict[str, bool]:
         ):
             result['android'] = True
             continue
+        if path.startswith('ios/') or path in _IOS_EXACT:
+            result['ios'] = True
+            continue
+        if path == '.github/workflows/build.yml':
+            result['linux'] = True
+            result['macos'] = True
+            result['windows'] = True
+            result['android'] = True
+            continue
 
-        # 公共代码（lib/、pubspec.*、assets/、shaders/、native/、build.yml 等）触发全平台兜底。
+        # 公共代码（lib/、pubspec.*、assets/、shaders/、native/、共享工具等）触发全平台兜底。
         return all_platforms(True)
 
     return result
 
 
-def detect_pr_changed_paths(base_ref: str) -> list[str]:
-    """拉取目标分支引用并计算当前 PR 的变更文件列表。"""
-    subprocess.run(
-        ['git', 'fetch', '--no-tags', '--depth=1', 'origin', base_ref],
+def detect_pr_changed_paths(cwd: str | os.PathLike[str] | None = None) -> list[str]:
+    """比较 PR 合并提交与其第一父提交，使用 --no-renames -z 保留跨目录重命名的旧路径。"""
+    parents_proc = subprocess.run(
+        ['git', 'rev-list', '--parents', '-n', '1', 'HEAD'],
+        cwd=cwd,
         check=True,
         capture_output=True,
         text=True,
     )
-    for diff_spec in ('FETCH_HEAD...HEAD', 'FETCH_HEAD', 'HEAD~1'):
-        proc = subprocess.run(
-            ['git', 'diff', '--name-only', diff_spec],
+    parts = parents_proc.stdout.strip().split()
+    if len(parts) < 3:
+        raise RuntimeError('HEAD is not a pull request merge commit')
+    first_parent = parts[1]
+
+    # 若浅克隆尚未包含第一父提交对象，仅按精确提交哈希补拉，避免追随移动中的远端分支。
+    has_parent = subprocess.run(
+        ['git', 'cat-file', '-e', f'{first_parent}^{{commit}}'],
+        cwd=cwd,
+        capture_output=True,
+    )
+    if has_parent.returncode != 0:
+        subprocess.run(
+            ['git', 'fetch', '--no-tags', '--depth=1', 'origin', first_parent],
+            cwd=cwd,
+            check=True,
             capture_output=True,
             text=True,
         )
-        if proc.returncode == 0:
-            return [line for line in proc.stdout.splitlines() if line.strip()]
-    raise RuntimeError('Unable to compute git diff for pull request')
+
+    diff_proc = subprocess.run(
+        ['git', 'diff', '--no-renames', '--name-only', '-z', first_parent, 'HEAD'],
+        cwd=cwd,
+        check=True,
+        capture_output=True,
+    )
+    return [
+        entry.decode('utf-8', errors='surrogateescape')
+        for entry in diff_proc.stdout.split(b'\0')
+        if entry
+    ]
+
+
+def resolve_pr_platforms(cwd: str | os.PathLike[str] | None = None) -> dict[str, bool]:
+    """根据当前 PR 合并提交计算构建矩阵；基线不明确时兜底全平台。"""
+    try:
+        changed = detect_pr_changed_paths(cwd=cwd)
+    except Exception as error:
+        print(f'::notice::Failed to classify PR diff ({error}); building all platforms.')
+        return all_platforms(True)
+    flags = classify_changed_paths(changed)
+    print(f'Classified {len(changed)} changed file(s): {flags}')
+    return flags
 
 
 def write_outputs(flags: dict[str, bool], output_path: str | None) -> None:
@@ -133,22 +179,7 @@ def main() -> int:
         write_outputs(all_platforms(True), output_path)
         return 0
 
-    base_ref = os.environ.get('GITHUB_BASE_REF', '').strip()
-    if not base_ref:
-        print('::notice::Missing GITHUB_BASE_REF; building all platforms.')
-        write_outputs(all_platforms(True), output_path)
-        return 0
-
-    try:
-        changed = detect_pr_changed_paths(base_ref)
-    except Exception as error:
-        print(f'::notice::Failed to classify PR diff ({error}); building all platforms.')
-        write_outputs(all_platforms(True), output_path)
-        return 0
-
-    flags = classify_changed_paths(changed)
-    print(f'Classified {len(changed)} changed file(s): {flags}')
-    write_outputs(flags, output_path)
+    write_outputs(resolve_pr_platforms(), output_path)
     return 0
 
 
