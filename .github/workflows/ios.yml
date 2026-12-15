@@ -14,7 +14,24 @@ env:
   FLUTTER_SWIFT_PACKAGE_MANAGER: 'false'
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      build_ios: ${{ steps.classify.outputs.build_ios }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          # 拉取合并提交及其第一父提交，在 job 层判定是否需要启动 macos-26 构建，
+          # 避免工作流级 paths 过滤导致必过检查处于一直等待状态。
+          fetch-depth: 2
+      - name: Classify changed files for iOS build
+        id: classify
+        run: python3 tool/ci_changed_platforms.py
+
   build:
+    needs: changes
+    if: needs.changes.outputs.build_ios == 'true'
     runs-on: macos-26
     timeout-minutes: 45
     steps:
@@ -25,6 +42,13 @@ jobs:
         with:
           flutter-version-file: .fvmrc
           cache: true
+      - name: Cache CocoaPods
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/CocoaPods
+          key: ${{ runner.os }}-ios-cocoapods-${{ hashFiles('ios/Podfile.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-ios-cocoapods-
       - name: Check the iOS toolchain
         run: |
           xcodebuild -version

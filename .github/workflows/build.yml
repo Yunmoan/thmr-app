@@ -30,8 +30,18 @@ jobs:
       macos_version: ${{ steps.version.outputs.macos_version }}
       release_tag: ${{ steps.version.outputs.release_tag }}
       prerelease: ${{ steps.version.outputs.prerelease }}
+      build_linux: ${{ steps.changes.outputs.build_linux }}
+      build_macos: ${{ steps.changes.outputs.build_macos }}
+      build_windows: ${{ steps.changes.outputs.build_windows }}
+      build_android: ${{ steps.changes.outputs.build_android }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          # 拉取合并提交及其第一父提交，确保路径分类与当前构建快照基线一致。
+          fetch-depth: 2
+      - name: Classify changed files for PR builds
+        id: changes
+        run: python3 tool/ci_changed_platforms.py
       - uses: subosito/flutter-action@v2
         id: flutter
         with:
@@ -98,6 +108,7 @@ jobs:
           PY
 
   linux:
+    if: needs.validate.outputs.build_linux == 'true'
     needs: [validate, prepare_release]
     runs-on: ubuntu-24.04
     permissions:
@@ -127,8 +138,8 @@ jobs:
           )
           picked=
           for mirror in "${mirrors[@]}"; do
-            if curl -fsSL --max-time 12 -o /dev/null "$mirror/dists/noble/InRelease" &&
-               curl -fsSL --max-time 12 -o /dev/null "$mirror/dists/noble-security/InRelease"; then
+            if curl -4 -fsSL --max-time 12 -o /dev/null "$mirror/dists/noble/InRelease" &&
+               curl -4 -fsSL --max-time 12 -o /dev/null "$mirror/dists/noble-security/InRelease"; then
               picked=$mirror
               break
             fi
@@ -143,7 +154,7 @@ jobs:
               sudo sed -i -E "s|mirror\+file:/etc/apt/apt-mirrors\.txt|$picked/|g" "$file"
             fi
           done
-          printf 'Acquire::Retries "2";\nAcquire::http::Timeout "60";\nAcquire::https::Timeout "60";\n' \
+          printf 'Acquire::ForceIPv4 "true";\nAcquire::Retries "2";\nAcquire::http::Timeout "60";\nAcquire::https::Timeout "60";\n' \
             | sudo tee /etc/apt/apt.conf.d/zz-thmr-apt >/dev/null
           grep -n 'URIs:' /etc/apt/sources.list.d/ubuntu.sources || true
       - name: Install native dependencies
@@ -197,6 +208,7 @@ jobs:
         run: gh release upload "$RELEASE_TAG" thmr-app-linux-x64.tar.gz --clobber
 
   macos:
+    if: needs.validate.outputs.build_macos == 'true'
     needs: [validate, prepare_release]
     # 使用 Apple Silicon 的 macOS runner。面向用户的通用包仍包含 arm64 和 x86_64。
     runs-on: macos-26
@@ -210,6 +222,13 @@ jobs:
           flutter-version: ${{ needs.validate.outputs.flutter_version }}
           channel: stable
           cache: true
+      - name: Cache CocoaPods
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/CocoaPods
+          key: ${{ runner.os }}-macos-cocoapods-${{ hashFiles('macos/Podfile', 'pubspec.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-macos-cocoapods-
       - run: flutter pub get
       - run: >-
           flutter build macos --release
@@ -267,6 +286,7 @@ jobs:
         run: gh release upload "$RELEASE_TAG" thmr-app-macos-universal.dmg thmr-app-macos-universal.zip --clobber
 
   windows:
+    if: needs.validate.outputs.build_windows == 'true'
     needs: [validate, prepare_release]
     runs-on: windows-latest
     permissions:
@@ -313,6 +333,7 @@ jobs:
         run: gh release upload $env:RELEASE_TAG thmr-app-windows-x64.zip --clobber
 
   android:
+    if: needs.validate.outputs.build_android == 'true'
     needs: [validate, prepare_release]
     runs-on: ubuntu-latest
     permissions:
