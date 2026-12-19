@@ -142,8 +142,10 @@ class PlaybackController extends StateNotifier<PlaybackState> {
       _stallTimer?.cancel();
       if (state.phase == PlaybackPhase.buffering) _reconnectTimer?.cancel();
       state = state.copyWith(phase: PlaybackPhase.online, clearError: true);
-    } else if (state.phase == PlaybackPhase.online && !state.userPaused) {
-      // 流被中断(未手动暂停)→ 视为断线
+    } else if (_canReconnect &&
+        (state.phase == PlaybackPhase.online ||
+            state.phase == PlaybackPhase.buffering)) {
+      // 直播可能在缓冲期间结束，此时引擎也会上报缓冲结束。
       state = state.copyWith(phase: PlaybackPhase.buffering);
       _scheduleReconnect(const Duration(seconds: 3));
     }
@@ -152,8 +154,8 @@ class PlaybackController extends StateNotifier<PlaybackState> {
   void _onBuffering(bool buffering) {
     if (!_canReconnect) return;
     if (!buffering) {
-      _stallTimer?.cancel();
       if (state.phase == PlaybackPhase.buffering && _player.state.playing) {
+        _stallTimer?.cancel();
         _reconnectTimer?.cancel();
         state = state.copyWith(phase: PlaybackPhase.online);
       }

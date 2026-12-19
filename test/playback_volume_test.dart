@@ -30,6 +30,18 @@ class _RecordingPlayer extends PlatformPlayer {
 
   void decodeError() => errorController.add('Error decoding audio.');
 
+  void startBuffering() {
+    state = state.copyWith(buffering: true);
+    bufferingController.add(true);
+  }
+
+  void reachEnd() {
+    state = state.copyWith(playing: false, completed: true, buffering: false);
+    playingController.add(false);
+    completedController.add(true);
+    bufferingController.add(false);
+  }
+
   @override
   Future<void> pause() async {
     state = state.copyWith(playing: false);
@@ -158,6 +170,39 @@ void main() {
       expect(controller.state.phase, PlaybackPhase.online);
       expect(controller.state.error, isNull);
       expect(engine.opened, [url]);
+    } finally {
+      controller.dispose();
+      await engine.dispose();
+    }
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('a live stream ending during buffering reconnects once',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    const url = 'https://radio.test/radio/touhou/320k';
+    final engine = _RecordingPlayer();
+    final controller =
+        PlaybackController(player: Player(platformPlayer: engine));
+    try {
+      await controller.tune(url);
+      await tester.pump();
+      engine.startBuffering();
+      await tester.pump();
+      expect(controller.state.phase, PlaybackPhase.buffering);
+      engine.reachEnd();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 9));
+      expect(engine.opened, [url, url]);
+      expect(controller.state.phase, PlaybackPhase.online);
+
+      engine.startBuffering();
+      await tester.pump();
+      engine.reachEnd();
+      await tester.pump();
+      await controller.pause();
+      await tester.pump(const Duration(seconds: 9));
+      expect(engine.opened, [url, url]);
+      expect(controller.state.userPaused, isTrue);
     } finally {
       controller.dispose();
       await engine.dispose();
