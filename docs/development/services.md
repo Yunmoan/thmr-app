@@ -13,7 +13,7 @@ Radio 流媒体服务提供频道放送状态、直播音频、封面、队列�
 | `THMR_RADIO_BASE_URL` | Radio 源 1 的基础地址 |
 | `THMR_BASE_URL` | THMR 业务与部署配置地址 |
 | `THMR_STATION_ID` | 默认频道 ID |
-| `THMR_STREAM_TOKEN` | 电台要求访问密钥时传入，对应 Radio 请求的 `token` 查询参数 |
+| `THMR_STREAM_TOKEN` | 电台访问密钥。仅向与 `THMR_RADIO_BASE_URL` 协议、主机、有效端口相同的电台发送 `token`，测速、播放和切源均遵循此限制 |
 | `THMR_FEATURE_VOTE` | 客户端投票开关。允许时还需读取部署端 `/config.js` 的 `features.vote`，投票和撤回前会重新检查。 |
 
 Radio 线路与测速策略在 [`radio_sources.dart`](../../lib/core/network/radio_sources.dart) 和 [`radio_source_provider.dart`](../../lib/core/state/radio_source_provider.dart) 中维护。客户端使用选定线路的 Radio 地址加载状态、封面和流。

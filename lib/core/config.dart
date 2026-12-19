@@ -24,6 +24,23 @@ class AppConfig {
   /// Radio 后端启用 streamAuth 时使用的访问 token。
   final String streamToken;
 
+  /// 仅向配置的电台源发送密钥，切换协议、主机或端口都需重新判断。
+  Map<String, String> radioTokenQuery(Uri target) {
+    if (streamToken.isEmpty ||
+        target.host.isEmpty ||
+        (target.scheme != 'https' && target.scheme != 'http')) {
+      return const {};
+    }
+    final configured = Uri.tryParse(radioBaseUrl);
+    if (configured == null ||
+        configured.scheme != target.scheme ||
+        configured.host != target.host ||
+        configured.port != target.port) {
+      return const {};
+    }
+    return {'token': streamToken};
+  }
+
   /// 本地投票开关，开启时仍需 Web 端 features.vote 允许。
   final bool featuresVote;
 

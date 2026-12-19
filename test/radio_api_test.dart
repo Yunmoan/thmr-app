@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thmr_app/core/api/radio_api.dart';
+import 'package:thmr_app/core/config.dart';
 
 /// 模拟 /api/stations/:id/status 的实际结构，包括嵌套 JSON 对象和相对封面路径。
 const _statusJson = {
@@ -104,15 +105,19 @@ const _yesterdayJson = {
 
 void main() {
   late HttpServer server;
+  late List<Uri> requests;
 
   setUp(() async {
+    requests = [];
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((request) async {
+      requests.add(request.uri);
       final response = request.response;
       response.headers.contentType = ContentType.json;
       final json = switch (request.uri.path) {
         '/api/stations' => _stationListJson,
         '/api/stations/touhou/playlist' => _playlistJson,
+        '/api/stations/touhou/feedback' => {'ok': true},
         '/api/stations/touhou-curated/yesterday' => _yesterdayJson,
         '/api/stations/touhou/yesterday' => {'items': []},
         '/api/stations/other/yesterday' => {'items': 'invalid'},
@@ -127,6 +132,27 @@ void main() {
 
   tearDown(() async {
     await server.close(force: true);
+  });
+
+  test('only the configured origin receives tokens on Radio API calls',
+      () async {
+    final base = 'http://127.0.0.1:${server.port}';
+    for (final trusted in [true, false]) {
+      final api = RadioApi(
+        baseUrl: base,
+        config: AppConfig(
+            radioBaseUrl: trusted ? base : 'https://private.test',
+            streamToken: 'test-only'),
+      );
+      requests.clear();
+      await api.status('touhou');
+      await api.playlist('touhou');
+      await api.feedback(stationId: 'touhou', type: 'other', contact: '');
+      expect(requests, hasLength(3));
+      for (final request in requests) {
+        expect(request.queryParameters['token'], trusted ? 'test-only' : null);
+      }
+    }
   });
 
   test('nested status JSON survives cover resolution and parses strictly',

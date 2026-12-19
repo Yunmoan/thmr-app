@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:thmr_app/core/api/radio_api.dart';
+import 'package:thmr_app/core/config.dart';
 import 'package:thmr_app/core/models/models.dart';
 import 'package:thmr_app/core/network/network_probe.dart';
 import 'package:thmr_app/core/state/radio_source_provider.dart';
@@ -23,6 +24,22 @@ SourceMeasurement measurement(int index, int milliseconds,
         elapsed: Duration(milliseconds: milliseconds),
       ),
     );
+
+class _RecordingProbe extends NetworkProbe {
+  final requests = <Uri>[];
+
+  @override
+  Future<NetworkProbeResult> get(
+    Uri uri, {
+    int maxBytes = 4096,
+    bool captureBody = false,
+    bool resolveDns = true,
+    Duration timeout = const Duration(seconds: 8),
+  }) async {
+    requests.add(uri);
+    return NetworkProbeResult(uri: uri);
+  }
+}
 
 class _Tester extends RadioSourceTester {
   _Tester(this.result);
@@ -185,11 +202,46 @@ void main() {
         RadioSourcePreference.source2);
   });
 
-  test('changing the stream origin preserves quality and token', () {
+  const private = AppConfig(
+    radioBaseUrl: 'https://private.test',
+    streamToken: 'test-only',
+  );
+  test('speed tests send the token only to the configured origin', () async {
+    final probe = _RecordingProbe();
+    final tester = RadioSourceTester(probe: probe, config: private);
+    addTearDown(tester.close);
+    await tester.measure(sources: const [
+      RadioSource(RadioSourcePreference.source1, 'A', 'https://private.test'),
+      RadioSource(RadioSourcePreference.source2, 'B', 'https://mirror.test'),
+    ]);
+    expect(probe.requests.map((uri) => uri.queryParameters['token']),
+        ['test-only', null]);
+  });
+
+  test('changing origins drops credentials but keeps quality and options', () {
+    final mirror = retargetRadioUrl(
+        'https://private.test/radio/touhou/320k?token=old&tag=a&tag=b',
+        'https://mirror.test',
+        config: private);
+    expect(mirror, 'https://mirror.test/radio/touhou/320k?tag=a&tag=b');
+    final back =
+        retargetRadioUrl(mirror, 'https://private.test', config: private);
+    expect(Uri.parse(back).queryParameters['token'], 'test-only');
     expect(
-        retargetRadioUrl(
-            'https://radio.yunmoan.cn/radio/touhou/320k?token=secret',
-            'https://radio.zyghit.cn'),
-        'https://radio.zyghit.cn/radio/touhou/320k?token=secret');
+        retargetRadioUrl('https://private.test/radio/touhou/320k?token=old',
+            'https://mirror.test',
+            config: private),
+        'https://mirror.test/radio/touhou/320k');
+  });
+
+  test('stream URLs scope tokens by scheme, host and effective port', () {
+    String? token(String base) =>
+        Uri.parse(RadioApi(baseUrl: base, config: private)
+                .streamUrl('touhou', '320k'))
+            .queryParameters['token'];
+    expect(token('https://private.test:443'), 'test-only');
+    expect(token('https://mirror.test'), isNull);
+    expect(token('http://private.test'), isNull);
+    expect(token('https://private.test:8443'), isNull);
   });
 }
