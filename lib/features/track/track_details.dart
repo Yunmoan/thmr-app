@@ -7,11 +7,13 @@ import '../../core/state/channel_provider.dart';
 import '../../core/theme/thmr_motion.dart';
 import '../../core/theme/thmr_theme.dart';
 import '../../shared/widgets/track_cover.dart';
+import '../account/account_route_guard.dart';
 import 'track_review_panel.dart';
 
 Future<void> showTrackDetails(
   BuildContext context, {
   required TrackRef track,
+  String? ownerId,
   required String stationId,
   String? stationName,
   String heading = '曲目信息',
@@ -26,15 +28,18 @@ Future<void> showTrackDetails(
       isScrollControlled: true,
       useSafeArea: true,
       constraints: const BoxConstraints(maxWidth: 560),
-      builder: (_) => _TrackDetails(
-        track: track,
-        stationId: stationId,
-        stationName: stationName,
-        heading: heading,
-        durationSec: durationSec,
-        playback: playback,
-        offline: offline,
-        onSearch: onSearch,
+      builder: (_) => AccountRouteGuard(
+        ownerId: ownerId,
+        child: _TrackDetails(
+          track: track,
+          stationId: stationId,
+          stationName: stationName,
+          heading: heading,
+          durationSec: durationSec,
+          playback: playback,
+          offline: offline,
+          onSearch: onSearch,
+        ),
       ),
     );
 

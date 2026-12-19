@@ -22,6 +22,7 @@ import '../../shared/widgets/thmr_panel.dart';
 import '../../shared/widgets/thmr_menu.dart';
 import '../../shared/widgets/track_cover.dart';
 import '../../shared/widgets/network_notice.dart';
+import '../account/account_route_guard.dart';
 import '../listen/widgets/feedback_sheet.dart';
 import '../track/track_details.dart';
 
@@ -29,11 +30,13 @@ import '../track/track_details.dart';
 class CollectionDetailScreen extends ConsumerStatefulWidget {
   const CollectionDetailScreen({
     super.key,
+    required this.ownerId,
     required this.collectionId,
     required this.name,
     this.preferOffline = false,
   });
 
+  final String ownerId;
   final String collectionId;
   final String name;
   final bool preferOffline;
@@ -54,6 +57,9 @@ class _CollectionDetailScreenState
   int _loadRevision = 0;
   bool _offline = false;
   DateTime? _cachedAt;
+
+  bool get _isOwner =>
+      mounted && ref.read(authProvider).user?.id == widget.ownerId;
 
   @override
   void initState() {
@@ -76,13 +82,13 @@ class _CollectionDetailScreenState
   }
 
   Future<void> _load({bool retryOnline = false}) async {
-    if (!mounted) return;
+    if (!_isOwner) return;
     final revision = ++_loadRevision;
-    bool current() => mounted && revision == _loadRevision;
+    bool current() => revision == _loadRevision && _isOwner;
     setState(() => _loading = true);
-    final userId = ref.read(authProvider).user?.id;
+    final userId = widget.ownerId;
     const cache = CollectionCache();
-    if (userId != null && (widget.preferOffline || _offline) && !retryOnline) {
+    if ((widget.preferOffline || _offline) && !retryOnline) {
       final snapshot = await cache.readDetail(userId, widget.collectionId);
       if (!current()) return;
       setState(() {
@@ -100,11 +106,9 @@ class _CollectionDetailScreenState
       final (c, items) = await api.collectionDetail(widget.collectionId,
           sort: _sort, order: _order);
       if (!current()) return;
-      if (userId != null && ref.read(authProvider).user?.id == userId) {
-        try {
-          await cache.saveDetail(userId, c, items);
-        } catch (_) {}
-      }
+      try {
+        await cache.saveDetail(userId, c, items);
+      } catch (_) {}
       if (!current()) return;
       setState(() {
         _collection = c;
@@ -115,7 +119,7 @@ class _CollectionDetailScreenState
       });
     } catch (e) {
       if (!current()) return;
-      final snapshot = userId != null && isNetworkFailure(e)
+      final snapshot = isNetworkFailure(e)
           ? await cache.readDetail(userId, widget.collectionId)
           : null;
       if (!current()) return;
@@ -132,12 +136,10 @@ class _CollectionDetailScreenState
   }
 
   Future<void> _markOfflineIfNetwork(Object error) async {
-    if (!isNetworkFailure(error) || !mounted) return;
-    final userId = ref.read(authProvider).user?.id;
-    final snapshot = userId == null
-        ? null
-        : await const CollectionCache().readDetail(userId, widget.collectionId);
-    if (!mounted) return;
+    if (!isNetworkFailure(error) || !_isOwner) return;
+    final snapshot = await const CollectionCache()
+        .readDetail(widget.ownerId, widget.collectionId);
+    if (!_isOwner) return;
     setState(() {
       _offline = true;
       _cachedAt = snapshot?.savedAt;
@@ -145,14 +147,14 @@ class _CollectionDetailScreenState
   }
 
   Future<void> _removeItem(CollectionItem item) async {
+    if (!_isOwner) return;
     try {
       await ref.read(writeCollectionProvider)(
           (api) => api.removeItem(widget.collectionId, item.id));
-      if (!mounted) return;
       _load();
     } catch (error) {
       await _markOfflineIfNetwork(error);
-      if (!mounted) return;
+      if (!mounted || !_isOwner) return;
       ScaffoldMessenger.of(context).showThmrSnackBar(
           context, const SnackBar(content: Text('移除失败,稍后再试')));
     }
@@ -167,6 +169,7 @@ class _CollectionDetailScreenState
   }
 
   Future<void> _copyTrackInfo(CollectionItem item) async {
+    if (!_isOwner) return;
     await Clipboard.setData(
       ClipboardData(text: _copyableTrackInfo(item)),
     );
@@ -178,56 +181,67 @@ class _CollectionDetailScreenState
   void _showFeedback(CollectionItem item) {
     showFeedbackSheet(
       context,
+      ownerId: widget.ownerId,
       track: item,
       stationId: item.stationId,
     );
   }
 
   Future<void> _export(BuildContext context, String format) async {
+    if (!_isOwner) return;
     try {
       final api = ref.read(authProvider.notifier).api;
       final content = await api.exportContent(widget.collectionId, format);
-      if (!context.mounted) return;
+      if (!context.mounted || !_isOwner) return;
       showThmrDialog<void>(
         animationStyle: ThmrMotion.style(context),
         context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: Text('导出 ${format.toUpperCase()}'),
-          content: SizedBox(
-            width: 480,
-            child: SingleChildScrollView(
-              child: SelectableText(
-                content.isEmpty ? '(空)' : content,
-                style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+        builder: (dialogContext) => AccountRouteGuard(
+          ownerId: widget.ownerId,
+          child: AlertDialog(
+            title: Text('导出 ${format.toUpperCase()}'),
+            content: SizedBox(
+              width: 480,
+              child: SingleChildScrollView(
+                child: SelectableText(
+                  content.isEmpty ? '(空)' : content,
+                  style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                ),
               ),
             ),
+            actions: [
+              TextButton(
+                onPressed: () {
+                  if (!_isOwner) return;
+                  Clipboard.setData(ClipboardData(text: content));
+                  Navigator.of(dialogContext).pop();
+                  ScaffoldMessenger.of(context).showThmrSnackBar(
+                      context, const SnackBar(content: Text('已复制到剪贴板')));
+                },
+                child: const Text('复制全部'),
+              ),
+              FilledButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(),
+                  child: const Text('关闭')),
+            ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Clipboard.setData(ClipboardData(text: content));
-                Navigator.of(dialogContext).pop();
-                ScaffoldMessenger.of(context).showThmrSnackBar(
-                    context, const SnackBar(content: Text('已复制到剪贴板')));
-              },
-              child: const Text('复制全部'),
-            ),
-            FilledButton(
-                onPressed: () => Navigator.of(dialogContext).pop(),
-                child: const Text('关闭')),
-          ],
         ),
       );
     } catch (error) {
       await _markOfflineIfNetwork(error);
-      if (!context.mounted) return;
+      if (!context.mounted || !_isOwner) return;
       ScaffoldMessenger.of(context).showThmrSnackBar(
           context, const SnackBar(content: Text('导出失败,稍后再试')));
     }
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => AccountRouteGuard(
+        ownerId: widget.ownerId,
+        child: _buildDetail(context),
+      );
+
+  Widget _buildDetail(BuildContext context) {
     final tokens = Theme.of(context).thmr;
     final share = _collection?.share;
     return Scaffold(
@@ -240,6 +254,7 @@ class _CollectionDetailScreenState
             initialValue: hasIosPresentation ? _sort : null,
             icon: const Icon(Icons.sort_rounded),
             onSelected: (v) {
+              if (!_isOwner) return;
               setState(() {
                 _sort = v;
                 _order = 'asc';
@@ -299,13 +314,14 @@ class _CollectionDetailScreenState
                     _ShareToggle(
                       enabled: share.enabled,
                       onChanged: (v) async {
+                        if (!_isOwner) return;
                         try {
                           await ref.read(writeCollectionProvider)((api) =>
                               api.setShare(widget.collectionId, enabled: v));
                           _load();
                         } catch (error) {
                           await _markOfflineIfNetwork(error);
-                          if (!context.mounted) return;
+                          if (!context.mounted || !_isOwner) return;
                           ScaffoldMessenger.of(context).showThmrSnackBar(
                               context,
                               const SnackBar(content: Text('操作失败,稍后再试')));
@@ -369,6 +385,7 @@ class _CollectionDetailScreenState
         return ThmrPanel(
           onTap: () => showTrackDetails(
             context,
+            ownerId: widget.ownerId,
             track: it,
             stationId: it.stationId,
             durationSec: it.durationSec,
