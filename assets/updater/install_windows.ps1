@@ -40,6 +40,20 @@ function Move-Retry([string]$from, [string]$to) {
         }
     }
 }
+function Test-ApplicationTree([string]$directory, [string]$package,
+                              [Collections.Generic.List[IO.FileSystemInfo]]$entries = $null) {
+    # 旧包没有文件清单。无法确认归属的文件、目录和链接都交给用户手动处理。
+    foreach ($entry in ([IO.DirectoryInfo]::new($directory)).EnumerateFileSystemInfos()) {
+        if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) { return $false }
+        $other = [IO.Path]::Combine($package, $entry.Name)
+        if ($entry -is [IO.DirectoryInfo]) {
+            if (-not [IO.Directory]::Exists($other) -or
+                -not (Test-ApplicationTree $entry.FullName $other $entries)) { return $false }
+        } elseif (-not [IO.File]::Exists($other)) { return $false }
+        if ($null -ne $entries) { $entries.Add($entry) }
+    }
+    return $true
+}
 function Remove-BackupTree([string]$directory, [string]$root) {
     $full = Normalize-Directory $directory
     if ($full -ne $root -and -not $full.StartsWith($root + '\', [StringComparison]::OrdinalIgnoreCase)) { throw 'Unsafe cleanup path' }
@@ -123,6 +137,13 @@ try {
             ((Get-Item -LiteralPath $source -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Invalid update source' }
         if (Get-ChildItem -LiteralPath $source -Recurse -Force |
             Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint }) { throw 'Linked update source is forbidden' }
+    }
+    $package = if ($plan.source) { $source } else { $stage }
+    if (-not (Test-ApplicationTree $target $package)) {
+        Status 'failed' 'Installation directory contains files outside the update package' 'shared_directory'
+        exit 1
+    }
+    if ($plan.source) {
         if (Test-Path -LiteralPath $stage) { Remove-BackupTree $stage $stage }
         New-Item -ItemType Directory -Path $stage | Out-Null
         Get-ChildItem -LiteralPath $source -Force | Copy-Item -Destination $stage -Recurse -Force
@@ -138,6 +159,9 @@ try {
     if (Test-Path -LiteralPath (Join-Path $transaction 'cancel')) { throw 'Update transaction cancelled' }
     Move-Retry $target $backup
     $movedOld = $true
+    # 退出时应用或其他进程可能又写入了文件，发现变化时先恢复原目录。
+    $backupEntries = [Collections.Generic.List[IO.FileSystemInfo]]::new()
+    if (-not (Test-ApplicationTree $backup $stage $backupEntries)) { throw 'Installation directory changed during update' }
     Move-Retry $stage $target
     $movedNew = $true
     $child = Start-UpdatedApp
@@ -147,7 +171,11 @@ try {
             (Get-Content -LiteralPath $plan.ack -Raw).Trim() -eq $plan.token) {
             Status 'success' 'Update installed and application started'
             $checkedBackup = Assert-Sibling $backup '.thmr-backup-'
-            try { Remove-BackupTree $checkedBackup $checkedBackup } catch { }
+            try {
+                # 仅删除已核对的条目。目录非空时保留，避免递归清理启动期间新写入的文件。
+                foreach ($entry in $backupEntries) { $entry.Delete() }
+                [IO.Directory]::Delete($checkedBackup, $false)
+            } catch { }
             if ($plan.source) { try { Remove-BackupTree $source $source } catch { } }
             exit 0
         }

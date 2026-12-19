@@ -12,7 +12,8 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 class UpdateHelperTests(unittest.TestCase):
-    def run_scenario(self, succeeds, native_launcher=False, cache_source=False, simulate_uac=False):
+    def run_scenario(self, succeeds, native_launcher=False, cache_source=False,
+                     simulate_uac=False, personal_file=None, late_write=False):
         with tempfile.TemporaryDirectory(prefix="thmr update smoke-") as temporary:
             parent = Path(temporary).resolve()
             token = "ab" * 32
@@ -29,6 +30,10 @@ class UpdateHelperTests(unittest.TestCase):
                 payload.mkdir()
             (target / "marker").write_text("old")
             (payload / "marker").write_text("new")
+            if personal_file:
+                document = target / personal_file
+                document.parent.mkdir(parents=True, exist_ok=True)
+                document.write_text("keep me")
             plan = dict(parent=str(parent), target=str(target), stage=str(stage),
                         backup=str(backup), ack=str(tx / "ack"), ready=str(tx / "ready"),
                         result=str(tx / "result.json"), processId=2147483000,
@@ -45,6 +50,8 @@ class UpdateHelperTests(unittest.TestCase):
                     source.write_text('using System; using System.IO; using System.Reflection; '
                         '[assembly: AssemblyInformationalVersion("0.2.0+2")] '
                         'class Fixture { static void Main(string[] args) { '
+                        + (f'File.WriteAllText(@"{backup / "late.txt"}","keep me");'
+                           if good and late_write else '')
                         + ('if(args.Length==4) File.WriteAllText(args[1],args[3]);' if good else '')
                         + ' } }')
                     subprocess.run([str(csc), "/nologo", "/target:winexe",
@@ -110,13 +117,35 @@ class UpdateHelperTests(unittest.TestCase):
                     finally:
                         kernel.CloseHandle(handle)
             status = json.loads(Path(plan["result"]).read_text(encoding="utf-8-sig"))
+            if personal_file:
+                self.assertTrue(document.is_file(), status)
+                self.assertEqual(document.read_text(), "keep me")
+                self.assertEqual((target / "marker").read_text(), "old")
+                self.assertEqual(status["code"], "shared_directory")
+                self.assertFalse(Path(plan["ready"]).exists())
+                self.assertFalse(backup.exists())
+                self.assertNotEqual(result.returncode, 0)
+                return
             self.assertEqual(status["status"], "success" if succeeds else "rollback", result.stderr)
             self.assertEqual((target / "marker").read_text(), "new" if succeeds else "old")
-            self.assertFalse(backup.exists())
+            if late_write:
+                self.assertEqual((backup / "late.txt").read_text(), "keep me")
+            else:
+                self.assertFalse(backup.exists())
             self.assertEqual(result.returncode, 0 if succeeds or native_launcher else 1)
 
     def test_successful_start_commits_update(self):
         self.run_scenario(True)
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows installation directory')
+    def test_unrelated_files_block_directory_replacement(self):
+        for name in ("notes.txt", "data/recordings/live.flac"):
+            with self.subTest(name=name):
+                self.run_scenario(True, cache_source=True, personal_file=name)
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows backup cleanup')
+    def test_new_files_in_backup_survive_startup_confirmation(self):
+        self.run_scenario(True, cache_source=True, late_write=True)
 
     def test_failed_start_restores_previous_bundle(self):
         self.run_scenario(False)
