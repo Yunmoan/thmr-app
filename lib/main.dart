@@ -36,6 +36,28 @@ Future<void> main(List<String> args) async {
   }
 
   if (updateLaunch) FlutterError.onError = updateErrorHandler;
+  try {
+    await _launchApp(
+      binding,
+      isWindows: isWindows,
+      acknowledge: updateLaunch
+          ? () async {
+              if (startupHealthy) await acknowledgeInstalledUpdate(args);
+            }
+          : null,
+    );
+  } finally {
+    if (updateLaunch && FlutterError.onError == updateErrorHandler) {
+      FlutterError.onError = previousErrorHandler;
+    }
+  }
+}
+
+Future<void> _launchApp(
+  WidgetsBinding binding, {
+  required bool isWindows,
+  required Future<void> Function()? acknowledge,
+}) async {
   // 桌面端和移动端统一使用 media_kit 播放。
   try {
     MediaKit.ensureInitialized();
@@ -94,15 +116,6 @@ Future<void> main(List<String> args) async {
   ));
   // 音频服务注册可能等待 Android 绑定服务，因此在界面首帧后异步启动。
   WidgetsBinding.instance.addPostFrameCallback((_) {
-    if (updateLaunch) {
-      // 给首帧后的启动错误留出观察窗口，再向安装辅助程序确认更新。
-      unawaited(Future<void>.delayed(const Duration(seconds: 3), () async {
-        if (startupHealthy) await acknowledgeInstalledUpdate(args);
-        if (FlutterError.onError == updateErrorHandler) {
-          FlutterError.onError = previousErrorHandler;
-        }
-      }));
-    }
     unawaited(initBackgroundAudio()
         .timeout(const Duration(seconds: 20))
         .catchError((Object error, StackTrace stack) {
@@ -110,9 +123,28 @@ Future<void> main(List<String> args) async {
     }));
   });
 
-  if (isWindows) {
-    await _showMainWindow(binding, container.read(settingsProvider));
+  await finishAppStartup(
+    showWindow: isWindows
+        ? () => _showMainWindow(binding, container.read(settingsProvider))
+        : null,
+    acknowledge: acknowledge,
+  );
+}
+
+Future<void> finishAppStartup({
+  Future<void> Function()? showWindow,
+  Future<void> Function()? acknowledge,
+}) async {
+  if (showWindow != null) {
+    // Windows 延后提交首帧，布局结束时原生窗口可能尚未显示。
+    await showWindow();
+  } else if (acknowledge != null) {
+    await WidgetsBinding.instance.endOfFrame;
   }
+  if (acknowledge == null) return;
+  // 界面就绪后再观察启动错误，失败时由安装辅助程序回滚。
+  await Future<void>.delayed(const Duration(seconds: 3));
+  await acknowledge();
 }
 
 Future<void> _showMainWindow(
