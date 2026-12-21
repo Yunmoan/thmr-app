@@ -11,14 +11,22 @@ extension RadioSourcePreferenceLabel on RadioSourcePreference {
       };
 }
 
-String retargetRadioUrl(String currentUrl, String baseUrl) {
+String retargetRadioUrl(String currentUrl, String baseUrl,
+    {AppConfig config = appConfig}) {
   final current = Uri.parse(currentUrl);
-  return Uri.parse(baseUrl)
-      .replace(
-        path: current.path,
-        query: current.hasQuery ? current.query : null,
-      )
-      .toString();
+  final target = Uri.parse(baseUrl);
+  final query = <String, dynamic>{
+    for (final entry in current.queryParametersAll.entries)
+      if (entry.key != 'token') entry.key: entry.value,
+    ...config.radioTokenQuery(target),
+  };
+  return Uri(
+    scheme: target.scheme,
+    host: target.host,
+    port: target.port,
+    path: current.path,
+    queryParameters: query.isEmpty ? null : query,
+  ).toString();
 }
 
 class RadioSource {
@@ -79,8 +87,11 @@ RadioSource chooseRadioSource(
 }
 
 class RadioSourceTester {
-  RadioSourceTester({NetworkProbe? probe}) : _probe = probe ?? NetworkProbe();
+  RadioSourceTester({NetworkProbe? probe, AppConfig config = appConfig})
+      : _probe = probe ?? NetworkProbe(),
+        _config = config;
   final NetworkProbe _probe;
+  final AppConfig _config;
 
   Future<List<SourceMeasurement>> measure({
     String? stationId,
@@ -89,13 +100,11 @@ class RadioSourceTester {
   }) =>
       Future.wait((sources ?? radioSources).map((source) async {
         final uri = Uri.parse(source.baseUrl).resolve(
-          '/radio/${Uri.encodeComponent(stationId ?? appConfig.stationId)}/${Uri.encodeComponent(profileId)}',
+          '/radio/${Uri.encodeComponent(stationId ?? _config.stationId)}/${Uri.encodeComponent(profileId)}',
         );
-        final authenticated = appConfig.streamToken.isEmpty
-            ? uri
-            : uri.replace(
-                queryParameters: {'token': appConfig.streamToken},
-              );
+        final query = _config.radioTokenQuery(uri);
+        final authenticated =
+            query.isEmpty ? uri : uri.replace(queryParameters: query);
         return SourceMeasurement(
             source,
             await _probe.get(

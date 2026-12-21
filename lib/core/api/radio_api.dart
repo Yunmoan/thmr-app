@@ -6,23 +6,23 @@ import '../models/models.dart';
 /// Radio 流媒体 API。请求无需账号会话。
 /// 客户端未为 Radio API 配置 HTTP 响应缓存。
 class RadioApi {
-  RadioApi({RadioApi? debugClient, String? baseUrl})
-      : _dio = (debugClient?._dio ?? Dio()) {
+  RadioApi(
+      {RadioApi? debugClient, String? baseUrl, AppConfig config = appConfig})
+      : _config = config,
+        _dio = (debugClient?._dio ?? Dio()) {
     _dio.options
-      ..baseUrl = baseUrl ?? appConfig.radioBaseUrl
+      ..baseUrl = baseUrl ?? config.radioBaseUrl
       ..connectTimeout = const Duration(seconds: 8)
       ..receiveTimeout = const Duration(seconds: 12)
       ..validateStatus = (s) => s != null && s < 500;
   }
 
   final Dio _dio;
+  final AppConfig _config;
   String get baseUrl => _dio.options.baseUrl;
 
-  /// 配置了 streamToken 时，状态、队列和反馈请求携带 token。
-  /// 直播流 URL 由 streamUrl 单独添加 token。
-  Map<String, String> get _tokenQuery => appConfig.streamToken.isEmpty
-      ? const {}
-      : {'token': appConfig.streamToken};
+  Map<String, String> get _tokenQuery =>
+      _config.radioTokenQuery(Uri.parse(baseUrl));
 
   Never _throwApiError(Response<Object?> r) {
     final data = r.data;
@@ -56,8 +56,8 @@ class RadioApi {
   }
 
   Future<StationStatus> status(String stationId) async {
-    final j = await _getJson('/api/stations/$stationId/status',
-        query: _tokenQuery.isEmpty ? null : _tokenQuery);
+    final j =
+        await _getJson('/api/stations/$stationId/status', query: _tokenQuery);
     return StationStatus.fromJson(j);
   }
 
@@ -84,7 +84,7 @@ class RadioApi {
 
   Future<List<QueueEntry>> playlist(String stationId) async {
     final r = await _dio.get<Object?>('/api/stations/$stationId/playlist',
-        queryParameters: _tokenQuery.isEmpty ? null : _tokenQuery);
+        queryParameters: _tokenQuery);
     if (r.statusCode != 200) _throwApiError(r);
     final data = _resolveCovers(r.data);
     final raw = data is Map ? data['queue'] as List? : data as List?;
@@ -112,9 +112,10 @@ class RadioApi {
   /// 直播流地址(直连 MP3)。profileId 取自 station.bitrates 中 enabled 条目。
   String streamUrl(String stationId, String profileId) {
     final base = '$baseUrl/radio/$stationId/$profileId';
-    return appConfig.streamToken.isEmpty
+    final query = _tokenQuery;
+    return query.isEmpty
         ? base
-        : '$base?token=${Uri.encodeQueryComponent(appConfig.streamToken)}';
+        : Uri.parse(base).replace(queryParameters: query).toString();
   }
 
   /// 提交曲目反馈，返回当前曲目匹配和自动切歌结果。
@@ -127,7 +128,7 @@ class RadioApi {
   }) async {
     final r = await _dio.post<Object?>(
       '/api/stations/$stationId/feedback',
-      queryParameters: _tokenQuery.isEmpty ? null : _tokenQuery,
+      queryParameters: _tokenQuery,
       data: {
         'type': type,
         'contact': contact,
