@@ -11,3 +11,4 @@
 
     避免切换曲目时重复加载音频。
     ```
+- 首次向仓库提交 PR 时，先检查贡献者的 GitHub 用户名是否已在 `lib/features/account/about_panel.dart` 的 `_contributors` 列表中；若尚未加入，按 `README.md` 的「新贡献者留名」规则在同一个 PR 里将其（不带 `@`）追加到列表末尾，并保持原有条目顺序不变。
