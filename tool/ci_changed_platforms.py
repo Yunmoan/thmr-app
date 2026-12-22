@@ -22,8 +22,11 @@ _IGNORED_EXACT = {
     'devtools_options.yaml',
     'tool/ci_changed_platforms.py',
     'tool/test_ci_changed_platforms.py',
+    'tool/ci_retry_macos_runner.py',
+    'tool/test_ci_retry_macos_runner.py',
     '.github/workflows/ios-testflight.yml',
     '.github/workflows/finalize-release.yml',
+    '.github/workflows/retry-macos-runner.yml',
 }
 
 _IOS_EXACT = {
