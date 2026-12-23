@@ -158,6 +158,7 @@ class _CollectionsScreenState extends ConsumerState<CollectionsScreen> {
                               separatorBuilder: (_, __) =>
                                   const SizedBox(height: 10),
                               itemBuilder: (context, i) => _CollectionCard(
+                                ownerId: auth.user!.id,
                                 collection: list[i],
                                 isDefault: i == 0,
                                 readOnly: catalog.offline,
@@ -305,11 +306,13 @@ class _SignedOutHint extends StatelessWidget {
 /// 收藏夹卡片。
 class _CollectionCard extends ConsumerWidget {
   const _CollectionCard({
+    required this.ownerId,
     required this.collection,
     required this.isDefault,
     required this.readOnly,
   });
 
+  final String ownerId;
   final Collection collection;
   final bool isDefault;
   final bool readOnly;
@@ -365,6 +368,7 @@ class _CollectionCard extends ConsumerWidget {
       onTap: () async {
         await Navigator.of(context).push(MaterialPageRoute(
           builder: (_) => CollectionDetailScreen(
+            ownerId: ownerId,
             collectionId: collection.id,
             name: collection.name,
             preferOffline: readOnly,

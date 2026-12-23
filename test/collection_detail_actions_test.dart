@@ -49,8 +49,18 @@ const _item = CollectionItem(
 );
 
 class _FakeApi extends ThmrApi {
+  ThmrUser user = _user;
+
   @override
-  Future<ThmrUser?> me() async => _user;
+  Future<ThmrUser?> me() async => user;
+
+  @override
+  Future<void> logout() async {}
+
+  final export = Completer<String>();
+
+  @override
+  Future<String> exportContent(String cid, String format) => export.future;
 
   @override
   Future<(Collection, List<CollectionItem>)> collectionDetail(
@@ -91,6 +101,105 @@ Future<void> _waitForAuth(ProviderContainer container) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  Future<AuthController> openDetail(WidgetTester tester, _FakeApi api) async {
+    SharedPreferences.setMockInitialValues({'thmr_session_token': 'token-a'});
+    final container = ProviderContainer(overrides: [
+      authProvider.overrideWith((ref) => AuthController(client: api)),
+    ]);
+    addTearDown(container.dispose);
+    await _waitForAuth(container);
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: container,
+      child: MaterialApp(
+        theme: ThmrTheme.light(),
+        initialRoute: '/detail',
+        routes: {
+          '/': (_) => const Scaffold(body: Text('收藏列表')),
+          '/detail': (_) => const CollectionDetailScreen(
+              ownerId: 'account-a', collectionId: 'favorites', name: '私人收藏'),
+        },
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text(_item.title), findsOneWidget);
+    expect(find.byTooltip('复制链接'), findsOneWidget);
+    return container.read(authProvider.notifier);
+  }
+
+  testWidgets('switching accounts closes the previous private collection',
+      (tester) async {
+    final api = _FakeApi();
+    final auth = await openDetail(tester, api);
+    await auth.signInWithToken('refreshed-a');
+    await tester.pumpAndSettle();
+    expect(find.text('私人收藏'), findsOneWidget);
+    api.user = const ThmrUser(
+      id: 'account-b',
+      naidsId: 'naids-b',
+      username: 'bob',
+      nickname: 'Bob',
+      email: '',
+      realnameVerified: false,
+      createdAt: null,
+      needsNickname: false,
+    );
+    await auth.signInWithToken('token-b');
+    await tester.pumpAndSettle();
+    expect(find.text(_item.title), findsNothing);
+    expect(find.text('私人收藏'), findsNothing);
+    expect(find.byTooltip('复制链接'), findsNothing);
+    expect(find.byTooltip('移除'), findsNothing);
+    expect(find.text('收藏列表'), findsOneWidget);
+  });
+
+  Future<void> exportJson(WidgetTester tester) async {
+    await tester.tap(find.byTooltip('导出'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('JSON').last);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('logout discards an in-flight private export', (tester) async {
+    final api = _FakeApi();
+    final auth = await openDetail(tester, api);
+    await exportJson(tester);
+    await auth.logout();
+    api.export.complete('private export');
+    await tester.pumpAndSettle();
+    expect(find.text('private export'), findsNothing);
+    expect(find.text('收藏列表'), findsOneWidget);
+  });
+
+  testWidgets('logout closes a visible export and the detail beneath it',
+      (tester) async {
+    final api = _FakeApi();
+    final auth = await openDetail(tester, api);
+    api.export.complete('private export');
+    await exportJson(tester);
+    expect(find.text('private export'), findsOneWidget);
+    await auth.logout();
+    await tester.pumpAndSettle();
+    expect(find.text('private export'), findsNothing);
+    expect(find.text('收藏列表'), findsOneWidget);
+  });
+
+  testWidgets('a late sort cannot recreate the signed-out account cache',
+      (tester) async {
+    final api = _SortingApi();
+    final auth = await openDetail(tester, api);
+    await tester.tap(find.byTooltip('排序'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('曲名').last);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await auth.logout();
+    api.byTitle.complete((_collection, [_item]));
+    await tester.pumpAndSettle();
+    expect(find.text('收藏列表'), findsOneWidget);
+    expect(await const CollectionCache().readDetail(_user.id, _collection.id),
+        isNull);
+  });
+
   testWidgets(
       'latest sort owns the list and cache; removing an item refreshes favorites',
       (tester) async {
@@ -112,7 +221,7 @@ void main() {
         child: MaterialApp(
           theme: ThmrTheme.light(),
           home: const CollectionDetailScreen(
-              collectionId: 'favorites', name: '收藏'),
+              ownerId: 'account-a', collectionId: 'favorites', name: '收藏'),
         )));
     await tester.pumpAndSettle();
     Future<void> sortBy(String label) async {
@@ -170,6 +279,7 @@ void main() {
         child: MaterialApp(
           theme: ThmrTheme.light(),
           home: const CollectionDetailScreen(
+            ownerId: 'account-a',
             collectionId: 'favorites',
             name: '收藏',
           ),

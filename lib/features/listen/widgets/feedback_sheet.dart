@@ -9,6 +9,7 @@ import '../../../core/state/radio_source_provider.dart';
 import '../../../core/config.dart';
 import '../../../core/models/models.dart';
 import '../../../core/theme/thmr_theme.dart';
+import '../../account/account_route_guard.dart';
 
 /// 曲目反馈类型。
 const _feedbackTypes = <(String, String)>[
@@ -28,20 +29,24 @@ const _feedbackTypes = <(String, String)>[
 Future<void> showFeedbackSheet(
   BuildContext context, {
   required TrackRef track,
+  String? ownerId,
   String? stationId,
 }) {
   return showModalBottomSheet<void>(
     sheetAnimationStyle: ThmrMotion.style(context),
     context: context,
     isScrollControlled: true,
-    builder: (_) => Padding(
-      padding:
-          EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
-      child: _FeedbackForm(
-        track: track,
-        stationId: stationId?.trim().isNotEmpty == true
-            ? stationId!.trim()
-            : appConfig.stationId,
+    builder: (sheetContext) => AccountRouteGuard(
+      ownerId: ownerId,
+      child: Padding(
+        padding: EdgeInsets.only(
+            bottom: MediaQuery.of(sheetContext).viewInsets.bottom),
+        child: _FeedbackForm(
+          track: track,
+          stationId: stationId?.trim().isNotEmpty == true
+              ? stationId!.trim()
+              : appConfig.stationId,
+        ),
       ),
     ),
   );
