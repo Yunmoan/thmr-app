@@ -1,0 +1,56 @@
+# 自动重试因 macOS 托管 runner 分配超时或失联导致的 CI 失败，不重试代码/测试错误。
+name: Retry macOS Runner
+
+on:
+  workflow_run:
+    workflows: ['Build Clients', 'Build iOS']
+    types: [completed]
+  # GITHUB_TOKEN 触发的重跑结束后不会再次触发 workflow_run，
+  # 因此通过定时巡检接力重试连续多次分配不到 runner 的任务。
+  schedule:
+    - cron: '*/20 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: '仅打印判定结果，不实际触发重跑'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: write
+  checks: read
+  pull-requests: read
+
+concurrency:
+  group: retry-macos-runner
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    if: >-
+      github.event_name != 'workflow_run' ||
+      github.event.workflow_run.conclusion == 'failure' ||
+      github.event.workflow_run.conclusion == 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check and retry macOS runner acquisition failures
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          TARGET_RUN_ID: ${{ github.event.workflow_run.id }}
+          DRY_RUN: ${{ inputs.dry_run == true && 'true' || 'false' }}
+        run: |
+          args=(--repo "$GITHUB_REPOSITORY")
+          if [ "$EVENT_NAME" = "workflow_run" ] && [ -n "$TARGET_RUN_ID" ]; then
+            args+=(--run-id "$TARGET_RUN_ID")
+          fi
+          if [ "$DRY_RUN" = "true" ]; then
+            args+=(--dry-run)
+          fi
+          python3 tool/ci_retry_macos_runner.py "${args[@]}"
