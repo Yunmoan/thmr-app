@@ -454,6 +454,10 @@ class UpdatePackageManager {
             if (code == 'authorization_cancelled') {
               throw const UpdateCheckException('已取消管理员授权，应用保持原版本。需要时可再次安装。');
             }
+            if (code == 'shared_directory') {
+              throw const UpdateCheckException(
+                  '安装目录含有更新包以外的文件，已保留原版本。请将新版手动解压到单独的空目录。');
+            }
             throw const UpdateCheckException('安装准备失败，原版本未改动。可查看安装诊断日志。');
           }
           final exitCode = process.exitCode;
