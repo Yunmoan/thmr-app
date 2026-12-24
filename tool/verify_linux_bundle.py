@@ -21,6 +21,8 @@ def verify(bundle, max_glibc=None):
     for name in required:
         if not (bundle / name).is_file():
             raise ValueError(f'Incomplete Linux bundle: missing {name}')
+    if (bundle / 'lib/libdartjni.so').exists():
+        raise ValueError('Linux bundle unexpectedly includes the optional JVM bridge')
     for name in required[:5]:
         if not os.access(bundle / name, os.X_OK):
             raise ValueError(f'Executable permission missing: {name}')

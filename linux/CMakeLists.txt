@@ -64,7 +64,11 @@ set_target_properties(${BINARY_NAME}
 
 
 # 引入自动生成的插件构建规则，将插件链接或复制到应用。
+# 仅 Android 端的 path_provider 会使用 JNI。避免在安装了 JDK 的构建机上
+# 生成依赖本机 libjvm.so 路径的可选桥接库，导致 Linux 启动器检查失败。
+set(CMAKE_DISABLE_FIND_PACKAGE_JNI TRUE)
 include(flutter/generated_plugins.cmake)
+unset(CMAKE_DISABLE_FIND_PACKAGE_JNI)
 
 # 新版系统头文件和 Clang 可能标记这些依赖使用的旧接口。保留弃用警告，并继续将其余警告视为错误。
 if(TARGET tray_manager_plugin)
