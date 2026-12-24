@@ -116,6 +116,13 @@ class CiChangedPlatformsTest(unittest.TestCase):
             },
         )
 
+    def test_host_tests_and_package_checks(self) -> None:
+        expected = all_platforms(False)
+        expected['windows'] = True
+        self.assertEqual(classify_changed_paths(['test/mini_mode_transition_test.dart']), expected)
+        self.assertEqual(classify_changed_paths(['tool/verify_release_assets.py']),
+                         classify_changed_paths(['.github/workflows/build.yml']))
+
     def test_shared_code_triggers_all_platforms(self) -> None:
         for shared_path in (
             'lib/features/shell/home_shell.dart',

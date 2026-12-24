@@ -22,7 +22,7 @@ on:
         type: boolean
 
 concurrency:
-  group: finalize-release-${{ inputs.version }}
+  group: release-v${{ inputs.version }}
   cancel-in-progress: false
 
 permissions:
@@ -81,8 +81,8 @@ jobs:
               assert not current['draft'] and not current['prerelease'] and not current['immutable']
               title, _, current_build = current['name'].rpartition('+')
               if (title == f'THMR {version}' and current_build.isdecimal()
-                      and int(current_build) > int(build)):
-                  raise SystemExit('The stable Release already contains a newer build.')
+                      and int(current_build) >= int(build)):
+                  raise SystemExit('The stable Release already contains this or a newer build.')
           else:
               assert first_sha == sha
           with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
@@ -111,8 +111,10 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          # 历史标签可能早于仓库开始固定 Flutter 版本的提交。
+          flutter-version-file: ${{ hashFiles('.fvmrc') != '' && '.fvmrc' || '' }}
           cache: true
-      - run: flutter pub get
+      - run: flutter pub get --enforce-lockfile
       - run: python tool/patch_windows_plugins.py
       - run: python -m unittest discover -s tool -p test_update_helpers.py -v
       - name: Build the original Windows release
@@ -122,7 +124,7 @@ jobs:
           UPDATE_API_URL: ${{ vars.THMR_UPDATE_API_URL || 'https://api.zyghit.cn/updater/thmr' }}
           UPDATE_PUBLIC_KEY: ${{ vars.THMR_UPDATE_PUBLIC_KEY }}
         run: >-
-          flutter build windows --release
+          flutter build windows --release --no-pub
           --build-name=$env:RELEASE_VERSION
           --build-number=$env:RELEASE_BUILD
           --dart-define=THMR_CLIENT_VERSION=$env:RELEASE_VERSION
@@ -156,7 +158,10 @@ jobs:
         with:
           ref: ${{ github.sha }}
           path: .release-tools
-          sparse-checkout: tool/update_release.cjs
+          sparse-checkout: |
+            tool/update_release.cjs
+            tool/verify_release_assets.py
+            tool/publish_release.py
           sparse-checkout-cone-mode: false
       - name: Get release notes for a source without a changelog
         if: hashFiles('CHANGELOG.md') == ''
@@ -192,23 +197,7 @@ jobs:
         env:
           RELEASE_VERSION: ${{ inputs.version }}
           RELEASE_BUILD: ${{ inputs.build_number }}
-        run: |
-          python3 - <<'PY'
-          import json, os, plistlib, tarfile, zipfile
-          from pathlib import Path
-          version, build = os.environ['RELEASE_VERSION'], os.environ['RELEASE_BUILD']
-          expected = {'thmr-app-windows-x64.zip', 'thmr-app-macos-universal.zip',
-              'thmr-app-macos-universal.dmg', 'thmr-app-linux-x64.tar.gz', 'thmr-app-android.apk'}
-          assert {p.name for p in Path('release').iterdir()} == expected
-          with tarfile.open('release/thmr-app-linux-x64.tar.gz') as archive:
-              data = json.load(archive.extractfile('bundle/data/flutter_assets/version.json'))
-              assert data['version'] == version and str(data['build_number']) == build
-          with zipfile.ZipFile('release/thmr-app-macos-universal.zip') as archive:
-              data = plistlib.loads(archive.read('THMR.app/Contents/Info.plist'))
-              assert data['CFBundleShortVersionString'] == version and data['CFBundleVersion'] == build
-          with zipfile.ZipFile('release/thmr-app-windows-x64.zip') as archive:
-              assert (version + '+' + build).encode('utf-16-le') in archive.read('thmr_app.exe')
-          PY
+        run: python3 .release-tools/tool/verify_release_assets.py release "$RELEASE_VERSION" "$RELEASE_BUILD" --stable
       - name: Generate and verify release metadata
         env:
           RELEASE_VERSION: ${{ inputs.version }}
@@ -231,25 +220,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_VERSION: ${{ inputs.version }}
           RELEASE_BUILD: ${{ inputs.build_number }}
-        run: |
-          gh release upload "v$RELEASE_VERSION" release/thmr-app-* \
-            release/metadata/RELEASE_NOTES.md release/metadata/SHA256SUMS --clobber
-          gh release upload "v$RELEASE_VERSION" release/metadata/thmr-update.json --clobber
-          python3 - <<'PY'
-          import json, os, subprocess
-          from pathlib import Path
-          repo = os.environ['GITHUB_REPOSITORY']
-          tag = 'v' + os.environ['RELEASE_VERSION']
-          pages = json.loads(subprocess.check_output(['gh', 'api', '--paginate', '--slurp',
-              f'repos/{repo}/releases?per_page=100']))
-          release = next(r for page in pages for r in page if r['tag_name'] == tag)
-          payload = {'name': f"THMR {os.environ['RELEASE_VERSION']}+{os.environ['RELEASE_BUILD']}",
-              'draft': False, 'prerelease': False, 'make_latest': 'true',
-              'body': '## 更新内容\n\n' + Path('release/metadata/RELEASE_NOTES.md').read_text(encoding='utf-8').strip()
-                  + '\n\n安装包见下方附件，macOS 首次安装使用 DMG。'}
-          subprocess.run(['gh', 'api', '--method', 'PATCH', f"repos/{repo}/releases/{release['id']}",
-              '--input', '-', '--jq', '.html_url'], input=json.dumps(payload), text=True, check=True)
-          PY
+          RELEASE_TAG: v${{ inputs.version }}
+          RELEASE_PREVIEW: 'false'
+          SOURCE_SHA: ${{ needs.source.outputs.sha }}
+          BUILD_UPDATE: ${{ needs.source.outputs.build_update }}
+        run: python3 .release-tools/tool/publish_release.py --recover
 
   ios_testflight:
     if: ${{ !cancelled() && needs.source.result == 'success' && needs.source.outputs.build_update == 'true' && needs.publish.result == 'success' }}

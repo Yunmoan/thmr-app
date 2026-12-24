@@ -8,6 +8,10 @@ on:
         description: 'Client version (optional, e.g. 0.2.0; defaults to pubspec.yaml)'
         required: false
         type: string
+      artifacts_only:
+        description: 'Only test and upload Actions artifacts (no distribution signing or Release)'
+        type: boolean
+        default: false
   pull_request:
   push:
     branches: [main]
@@ -24,6 +28,7 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     outputs:
+      publish: ${{ github.event_name != 'pull_request' && !inputs.artifacts_only }}
       flutter_version: ${{ steps.flutter.outputs.VERSION }}
       version: ${{ steps.version.outputs.version }}
       build_number: ${{ steps.version.outputs.build_number }}
@@ -39,6 +44,13 @@ jobs:
         with:
           # 拉取合并提交及其第一父提交，确保路径分类与当前构建快照基线一致。
           fetch-depth: 2
+      - name: Lint GitHub Actions workflows
+        run: |
+          archive=actionlint_1.7.12_linux_amd64.tar.gz
+          curl -fsSL --retry 3 "https://github.com/rhysd/actionlint/releases/download/v1.7.12/$archive" -o "$RUNNER_TEMP/$archive"
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/$archive" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint"
       - name: Classify changed files for PR builds
         id: changes
         run: python3 tool/ci_changed_platforms.py
@@ -62,57 +74,21 @@ jobs:
           package-manager-cache: false
       - run: node --test tool/test_update_release.cjs
       - name: Check release notes before building platform packages
+        if: ${{ !inputs.artifacts_only }}
         env:
           RELEASE_VERSION: ${{ steps.version.outputs.version }}
         run: node tool/update_release.cjs notes --version "$RELEASE_VERSION"
       - name: Require a pinned update key for official releases
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') && !inputs.artifacts_only
         run: node -e 'if(Buffer.from(process.env.UPDATE_PUBLIC_KEY || "", "base64").length !== 32) throw new Error("Configure repository variable THMR_UPDATE_PUBLIC_KEY before tagging a release")'
-      - run: flutter pub get
-      - run: flutter analyze
-      - run: flutter test
-
-  prepare_release:
-    needs: validate
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Keep pull request packages in Actions only
-        if: github.event_name == 'pull_request'
-        run: echo 'Pull requests do not publish Releases.'
-      - name: Prepare the release draft
-        if: github.event_name != 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ needs.validate.outputs.release_tag }}
-          RELEASE_VERSION: ${{ needs.validate.outputs.version }}
-          RELEASE_BUILD: ${{ needs.validate.outputs.build_number }}
-          RELEASE_PREVIEW: ${{ needs.validate.outputs.prerelease }}
-        run: |
-          python3 - <<'PY'
-          import json, os, subprocess
-          repo, tag = os.environ['GITHUB_REPOSITORY'], os.environ['RELEASE_TAG']
-          pages = json.loads(subprocess.check_output(['gh', 'api', '--paginate', '--slurp',
-              f'repos/{repo}/releases?per_page=100']))
-          release = next((r for page in pages for r in page if r['tag_name'] == tag), None)
-          if release is None:
-              payload = {'tag_name': tag, 'target_commitish': os.environ['GITHUB_SHA'],
-                  'name': f"THMR {os.environ['RELEASE_VERSION']}+{os.environ['RELEASE_BUILD']}",
-                  'draft': True, 'prerelease': os.environ['RELEASE_PREVIEW'] == 'true',
-                  'make_latest': 'false', 'body': '平台安装包将逐个上传，全部完成后发布签名更新清单。'}
-              subprocess.run(['gh', 'api', '--method', 'POST', f'repos/{repo}/releases',
-                  '--input', '-', '--jq', '.html_url'], input=json.dumps(payload), text=True, check=True)
-          else:
-              print(f"Using existing release draft: {release['id']}")
-          PY
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter analyze --no-pub
+      - run: flutter test --no-pub
 
   linux:
     if: needs.validate.outputs.build_linux == 'true'
-    needs: [validate, prepare_release]
+    needs: validate
     runs-on: ubuntu-24.04
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v7
       - uses: subosito/flutter-action@v2
@@ -123,8 +99,7 @@ jobs:
       - name: Select a reachable Ubuntu mirror
         run: |
           # 托管 runner 的 Ubuntu 镜像列表可能指向无法解析的 azure.archive.ubuntu.com。
-          # 安装依赖前选择首个同时提供 noble 和 noble-security 的可达镜像，
-          # 并设置 apt 的重试次数和超时。
+          # 安装前探测基础、更新和安全三个发行套件。
           mirrors=(
             https://mirrors.edge.kernel.org/ubuntu
             https://mirror.math.princeton.edu/pub/ubuntu
@@ -139,6 +114,7 @@ jobs:
           picked=
           for mirror in "${mirrors[@]}"; do
             if curl -4 -fsSL --max-time 12 -o /dev/null "$mirror/dists/noble/InRelease" &&
+               curl -4 -fsSL --max-time 12 -o /dev/null "$mirror/dists/noble-updates/InRelease" &&
                curl -4 -fsSL --max-time 12 -o /dev/null "$mirror/dists/noble-security/InRelease"; then
               picked=$mirror
               break
@@ -149,28 +125,28 @@ jobs:
             exit 1
           fi
           echo "Using Ubuntu mirror: $picked"
-          for file in /etc/apt/sources.list.d/ubuntu.sources /etc/apt/sources.list; do
-            if [ -f "$file" ]; then
-              sudo sed -i -E "s|mirror\+file:/etc/apt/apt-mirrors\.txt|$picked/|g" "$file"
-            fi
-          done
-          printf 'Acquire::ForceIPv4 "true";\nAcquire::Retries "2";\nAcquire::http::Timeout "60";\nAcquire::https::Timeout "60";\n' \
-            | sudo tee /etc/apt/apt.conf.d/zz-thmr-apt >/dev/null
-          grep -n 'URIs:' /etc/apt/sources.list.d/ubuntu.sources || true
+          # 仅在当前安装步骤使用 Ubuntu 源，不读取镜像中预装的第三方软件源。
+          for suite in noble noble-updates noble-security; do
+            echo "deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] $picked $suite main restricted universe multiverse"
+          done > "$RUNNER_TEMP/thmr-ubuntu.list"
       - name: Install native dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev \
+          options=(
+            -o "Dir::Etc::sourcelist=$RUNNER_TEMP/thmr-ubuntu.list"
+            -o Dir::Etc::sourceparts=-
+            -o Acquire::ForceIPv4=true -o Acquire::Retries=3
+            -o Acquire::https::Timeout=60
+          )
+          sudo apt-get "${options[@]}" update --error-on=any
+          sudo apt-get "${options[@]}" install -y clang cmake ninja-build pkg-config libgtk-3-dev \
             liblzma-dev g++ libsecret-1-dev libjsoncpp-dev \
             libayatana-appindicator3-dev libmpv-dev mpv \
             python3-gi dbus-x11 xvfb desktop-file-utils
-      - run: flutter pub get
-      - run: flutter analyze --no-pub
-      - run: flutter test --no-pub
-      - run: python3 tool/test_linux_mpris.py
-      - run: python3 -m unittest discover -s tool -p test_linux_distribution.py
+      - run: flutter pub get --enforce-lockfile
+      - run: /usr/bin/python3 tool/test_linux_mpris.py
+      - run: /usr/bin/python3 -m unittest discover -s tool -p test_linux_distribution.py
       - run: >-
-          flutter build linux --release
+          flutter build linux --release --no-pub
           --build-name=${{ needs.validate.outputs.version }}
           --build-number=${{ needs.validate.outputs.build_number }}
           --dart-define=THMR_CLIENT_VERSION=${{ needs.validate.outputs.version }}
@@ -184,7 +160,8 @@ jobs:
             --packages=.dart_tool/package_config.json tool/test_linux_spectrum.dart \
             "$PWD/build/linux/x64/release/bundle/lib/libthmr_mp3.so"
           for attempt in 1 2 3; do
-            python3 tool/test_linux_app.py build/linux/x64/release/bundle
+            echo "Linux startup check $attempt/3"
+            /usr/bin/python3 tool/test_linux_app.py build/linux/x64/release/bundle
           done
       - name: Pack the complete bundle
         env:
@@ -199,22 +176,13 @@ jobs:
           path: thmr-app-linux-x64.tar.gz
           if-no-files-found: error
           overwrite: true
-      - name: Upload Linux package to the release draft
-        if: github.event_name != 'pull_request'
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ needs.validate.outputs.release_tag }}
-        run: gh release upload "$RELEASE_TAG" thmr-app-linux-x64.tar.gz --clobber
 
   macos:
     if: needs.validate.outputs.build_macos == 'true'
-    needs: [validate, prepare_release]
+    needs: validate
     # 使用 Apple Silicon 的 macOS runner。面向用户的通用包仍包含 arm64 和 x86_64。
     runs-on: macos-26
     timeout-minutes: 60
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v7
       - uses: subosito/flutter-action@v2
@@ -229,9 +197,9 @@ jobs:
           key: ${{ runner.os }}-macos-cocoapods-${{ hashFiles('macos/Podfile', 'pubspec.lock') }}
           restore-keys: |
             ${{ runner.os }}-macos-cocoapods-
-      - run: flutter pub get
+      - run: flutter pub get --enforce-lockfile
       - run: >-
-          flutter build macos --release
+          flutter build macos --release --no-pub
           --build-name=${{ needs.validate.outputs.macos_version }}
           --build-number=${{ needs.validate.outputs.build_number }}
           --dart-define=THMR_CLIENT_VERSION=${{ needs.validate.outputs.version }}
@@ -262,12 +230,12 @@ jobs:
         env:
           CLIENT_VERSION: ${{ needs.validate.outputs.version }}
           CLIENT_BUILD_NUMBER: ${{ needs.validate.outputs.build_number }}
-          MACOS_CERTIFICATE_BASE64: ${{ secrets.MACOS_CERTIFICATE_BASE64 }}
-          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
-          MACOS_CODESIGN_IDENTITY: ${{ secrets.MACOS_CODESIGN_IDENTITY }}
-          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
-          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+          MACOS_CERTIFICATE_BASE64: ${{ needs.validate.outputs.publish == 'true' && secrets.MACOS_CERTIFICATE_BASE64 || '' }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ needs.validate.outputs.publish == 'true' && secrets.MACOS_CERTIFICATE_PASSWORD || '' }}
+          MACOS_CODESIGN_IDENTITY: ${{ needs.validate.outputs.publish == 'true' && secrets.MACOS_CODESIGN_IDENTITY || '' }}
+          APPLE_API_KEY_P8: ${{ needs.validate.outputs.publish == 'true' && secrets.APPLE_API_KEY_P8 || '' }}
+          APPLE_API_KEY_ID: ${{ needs.validate.outputs.publish == 'true' && secrets.APPLE_API_KEY_ID || '' }}
+          APPLE_API_ISSUER_ID: ${{ needs.validate.outputs.publish == 'true' && secrets.APPLE_API_ISSUER_ID || '' }}
         run: bash tool/macos_distribution.sh
       - uses: actions/upload-artifact@v7
         with:
@@ -277,20 +245,11 @@ jobs:
             thmr-app-macos-universal.zip
           if-no-files-found: error
           overwrite: true
-      - name: Upload macOS packages to the release draft
-        if: github.event_name != 'pull_request'
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ needs.validate.outputs.release_tag }}
-        run: gh release upload "$RELEASE_TAG" thmr-app-macos-universal.dmg thmr-app-macos-universal.zip --clobber
 
   windows:
     if: needs.validate.outputs.build_windows == 'true'
-    needs: [validate, prepare_release]
+    needs: validate
     runs-on: windows-latest
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v7
       - uses: subosito/flutter-action@v2
@@ -298,12 +257,13 @@ jobs:
           flutter-version: ${{ needs.validate.outputs.flutter_version }}
           channel: stable
           cache: true
-      - run: flutter pub get
+      - run: flutter pub get --enforce-lockfile
       - name: Fix legacy Windows plugin build scripts
         run: python tool/patch_windows_plugins.py
+      - run: flutter test --no-pub test/mini_mode_transition_test.dart
       - run: python -m unittest discover -s tool -p 'test_update_helpers.py' -v
       - run: >-
-          flutter build windows --release
+          flutter build windows --release --no-pub
           --build-name=${{ needs.validate.outputs.version }}
           --build-number=${{ needs.validate.outputs.build_number }}
           --dart-define=THMR_CLIENT_VERSION=${{ needs.validate.outputs.version }}
@@ -324,20 +284,11 @@ jobs:
           path: thmr-app-windows-x64.zip
           if-no-files-found: error
           overwrite: true
-      - name: Upload Windows package to the release draft
-        if: github.event_name != 'pull_request'
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ needs.validate.outputs.release_tag }}
-        run: gh release upload $env:RELEASE_TAG thmr-app-windows-x64.zip --clobber
 
   android:
     if: needs.validate.outputs.build_android == 'true'
-    needs: [validate, prepare_release]
+    needs: validate
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -355,11 +306,12 @@ jobs:
           flutter-version: ${{ needs.validate.outputs.flutter_version }}
           channel: stable
           cache: true
-      - run: flutter pub get
+      - run: flutter pub get --enforce-lockfile
       # 锁定的 WebView 插件引用了 AGP 9 拒绝的旧 ProGuard 默认配置，由脚本在构建前修补。
       - name: Patch the WebView plugin for AGP 9
         run: python3 tool/patch_android_plugin.py
       - name: Prepare the stable Android signing key
+        if: needs.validate.outputs.publish == 'true'
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/v') }}
@@ -379,16 +331,16 @@ jobs:
                   output.write(f'THMR_ANDROID_KEYSTORE_PATH={target}\n')
           PY
       - run: >-
-          python3 tool/retry_build.py -- flutter build apk --release
+          python3 tool/retry_build.py -- flutter build apk --release --no-pub
           --build-name=${{ needs.validate.outputs.version }}
           --build-number=${{ needs.validate.outputs.build_number }}
           --dart-define=THMR_CLIENT_VERSION=${{ needs.validate.outputs.version }}
           --dart-define=THMR_UPDATE_API_URL=${{ env.UPDATE_API_URL }}
           --dart-define=THMR_UPDATE_PUBLIC_KEY=${{ env.UPDATE_PUBLIC_KEY }}
         env:
-          THMR_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          THMR_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          THMR_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          THMR_ANDROID_KEYSTORE_PASSWORD: ${{ needs.validate.outputs.publish == 'true' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          THMR_ANDROID_KEY_ALIAS: ${{ needs.validate.outputs.publish == 'true' && secrets.ANDROID_KEY_ALIAS || '' }}
+          THMR_ANDROID_KEY_PASSWORD: ${{ needs.validate.outputs.publish == 'true' && secrets.ANDROID_KEY_PASSWORD || '' }}
       - run: cp build/app/outputs/flutter-apk/app-release.apk thmr-app-android.apk
       - uses: actions/upload-artifact@v7
         with:
@@ -396,17 +348,30 @@ jobs:
           path: thmr-app-android.apk
           if-no-files-found: error
           overwrite: true
-      - name: Upload Android package to the release draft
-        if: github.event_name != 'pull_request'
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ needs.validate.outputs.release_tag }}
-        run: gh release upload "$RELEASE_TAG" thmr-app-android.apk --clobber
+
+  verify_test_packages:
+    # 单端 PR 只生成被选中的包。四端齐全时，测试构建也执行与发布相同的检查。
+    if: needs.validate.outputs.publish == 'false'
+    needs: [validate, linux, macos, windows, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: thmr-app-*
+          merge-multiple: true
+          path: release
+      - name: Verify test packages
+        run: python3 tool/verify_release_assets.py release "${{ needs.validate.outputs.version }}" "${{ needs.validate.outputs.build_number }}"
 
   release:
-    if: github.event_name != 'pull_request'
+    if: needs.validate.outputs.publish == 'true'
     needs: [validate, linux, macos, windows, android]
+    concurrency:
+      group: release-${{ needs.validate.outputs.release_tag }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -422,6 +387,11 @@ jobs:
           pattern: thmr-app-*
           merge-multiple: true
           path: release
+      - name: Verify all five packages before signing
+        run: >-
+          python3 tool/verify_release_assets.py release
+          "${{ needs.validate.outputs.version }}" "${{ needs.validate.outputs.build_number }}"
+          ${{ needs.validate.outputs.prerelease == 'false' && '--stable' || '' }}
       - name: Generate checksums
         working-directory: release
         run: |
@@ -459,25 +429,7 @@ jobs:
           RELEASE_VERSION: ${{ needs.validate.outputs.version }}
           RELEASE_BUILD: ${{ needs.validate.outputs.build_number }}
           RELEASE_PREVIEW: ${{ needs.validate.outputs.prerelease }}
-        run: |
-          gh release upload "$RELEASE_TAG" release/thmr-app-* release/metadata/* --clobber
-          python3 - <<'PY'
-          import json, os, subprocess
-          from pathlib import Path
-          repo, tag = os.environ['GITHUB_REPOSITORY'], os.environ['RELEASE_TAG']
-          pages = json.loads(subprocess.check_output(['gh', 'api', '--paginate', '--slurp',
-              f'repos/{repo}/releases?per_page=100']))
-          release = next(r for page in pages for r in page if r['tag_name'] == tag)
-          preview = os.environ['RELEASE_PREVIEW'] == 'true'
-          payload = {'name': f"THMR {os.environ['RELEASE_VERSION']}+{os.environ['RELEASE_BUILD']}",
-              'draft': False, 'prerelease': preview, 'make_latest': 'false' if preview else 'true',
-              'body': '## 更新内容\n\n' + Path('release/metadata/RELEASE_NOTES.md').read_text(encoding='utf-8').strip()
-                  + '\n\n安装包见下方附件，macOS 首次安装使用 DMG。'}
-          # 更新已有 Release 时省略 target_commitish，避免 GITHUB_TOKEN 因工作流文件的权限限制而
-          # 失败。
-          subprocess.run(['gh', 'api', '--method', 'PATCH', f"repos/{repo}/releases/{release['id']}",
-              '--input', '-', '--jq', '.html_url'], input=json.dumps(payload), text=True, check=True)
-          PY
+        run: python3 tool/publish_release.py
 
   ios_testflight:
     if: >-

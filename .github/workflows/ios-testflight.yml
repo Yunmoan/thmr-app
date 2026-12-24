@@ -41,6 +41,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import json, os, re, subprocess
+          from urllib.parse import quote
           version, build = (os.environ[n] for n in ('RELEASE_VERSION', 'RELEASE_BUILD'))
           assert re.fullmatch(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)', version)
           assert re.fullmatch(r'[1-9][0-9]*', build)
@@ -61,8 +62,18 @@ jobs:
           ]))
           assert not release['draft'] and not release['prerelease']
           assert release['name'] == f'THMR {version}+{build}'
+          # 补发后原始版本标签仍指向首发提交，不能用它构建新的构建号。
+          def api(endpoint):
+              return json.loads(subprocess.check_output(['gh', 'api', f'repos/{repo}/{endpoint}']))
+          if source == f'refs/tags/{version_tag}':
+              tags = api('git/matching-refs/tags/' + quote(build_tag, safe=''))
+              if any(item['ref'] == f'refs/tags/{build_tag}' for item in tags):
+                  raise SystemExit(f'Use the published build tag {build_tag}.')
+          sha = api('commits/' + quote(source, safe=''))['sha']
+          if source == ref and sha != os.environ['GITHUB_SHA']:
+              raise SystemExit('The selected tag changed during dispatch.')
           with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
-              out.write(f'ref={source}\n')
+              out.write(f'ref={sha}\n')
           PY
       - uses: actions/checkout@v7
         with:
@@ -78,6 +89,9 @@ jobs:
           IOS_APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.IOS_APP_STORE_CONNECT_ISSUER_ID }}
           IOS_APP_STORE_CONNECT_KEY_P8: ${{ secrets.IOS_APP_STORE_CONNECT_KEY_P8 }}
         run: python3 tool/prepare_ios_signing.py
+      - name: Report an optional upload skipped without signing
+        if: ${{ !inputs.require_signing && steps.signing.outputs.enabled != 'true' }}
+        run: echo '未配置 iOS 签名，本次未上传 TestFlight。' >> "$GITHUB_STEP_SUMMARY"
       - name: Require signing credentials for the requested upload
         if: inputs.require_signing && steps.signing.outputs.enabled != 'true'
         run: |
@@ -124,3 +138,4 @@ jobs:
           printf '%s\n' "$IOS_APP_STORE_CONNECT_KEY_P8" > "private_keys/AuthKey_$IOS_APP_STORE_CONNECT_KEY_ID.p8"
           xcrun altool --upload-app --type ios -f "${packages[0]}" \
             --apiKey "$IOS_APP_STORE_CONNECT_KEY_ID" --apiIssuer "$IOS_APP_STORE_CONNECT_ISSUER_ID"
+          echo 'IPA 已提交 App Store Connect，仍需确认 Apple 处理结果与测试组分发。' >> "$GITHUB_STEP_SUMMARY"

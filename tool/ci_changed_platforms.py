@@ -24,6 +24,9 @@ _IGNORED_EXACT = {
     'tool/test_ci_changed_platforms.py',
     'tool/ci_retry_macos_runner.py',
     'tool/test_ci_retry_macos_runner.py',
+    'tool/publish_release.py',
+    'tool/test_publish_release.py',
+    'tool/test_verify_release_assets.py',
     '.github/workflows/ios-testflight.yml',
     '.github/workflows/finalize-release.yml',
     '.github/workflows/retry-macos-runner.yml',
@@ -58,7 +61,10 @@ def classify_changed_paths(paths: Iterable[str]) -> dict[str, bool]:
         ):
             continue
 
-        # Dart 单元测试已由 validate 任务执行，仅 test/native/** 涉及原生构件时触发全平台。
+        # 普通 Dart 测试由 validate 执行，迷你窗口过渡测试只能在 Windows 执行。
+        if path == 'test/mini_mode_transition_test.dart':
+            result['windows'] = True
+            continue
         if path.startswith('test/') and not path.startswith('test/native/'):
             continue
 
@@ -94,7 +100,7 @@ def classify_changed_paths(paths: Iterable[str]) -> dict[str, bool]:
         if path.startswith('ios/') or path in _IOS_EXACT:
             result['ios'] = True
             continue
-        if path == '.github/workflows/build.yml':
+        if path in ('.github/workflows/build.yml', 'tool/verify_release_assets.py'):
             result['linux'] = True
             result['macos'] = True
             result['windows'] = True
