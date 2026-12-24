@@ -28,6 +28,8 @@ class _RecordingPlayer extends PlatformPlayer {
     positionController.add(position);
   }
 
+  void disconnect() => errorController.add('直播断开');
+
   void decodeError() => errorController.add('Error decoding audio.');
 
   void startBuffering() {
@@ -40,6 +42,11 @@ class _RecordingPlayer extends PlatformPlayer {
     playingController.add(false);
     completedController.add(true);
     bufferingController.add(false);
+  }
+
+  @override
+  Future<void> setVolume(double volume) async {
+    state = state.copyWith(volume: volume);
   }
 
   @override
@@ -57,6 +64,98 @@ class _RecordingPlayer extends PlatformPlayer {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  const stream = 'https://radio.test/live';
+
+  testWidgets('定时到期会终止缓冲和待执行的重连，保留音量和收听时长', (tester) async {
+    SharedPreferences.setMockInitialValues({'volume': 42.0});
+    final engine = _RecordingPlayer();
+    final controller = PlaybackController(
+      player: Player(platformPlayer: engine),
+      streamUrl: () => stream,
+    );
+    try {
+      await controller.tune(stream);
+      await tester.pump();
+      controller.setSleepTimer(const Duration(seconds: 3));
+      await tester.pump(const Duration(seconds: 2));
+      expect(controller.state.sleepRemainingSec, 1);
+      engine.startBuffering();
+      engine.reachEnd();
+      await tester.pump();
+      expect(controller.state.phase, PlaybackPhase.buffering);
+      await tester.pump(const Duration(seconds: 1));
+      expect(controller.state.sleepRemainingSec, 0);
+      expect(controller.state.phase, PlaybackPhase.idle);
+      expect(controller.state.userPaused, isTrue);
+      expect(controller.state.listenedSec, greaterThanOrEqualTo(2));
+      expect(controller.state.volume, 42);
+      await tester.pump(const Duration(seconds: 10));
+      expect(engine.opened, [stream]);
+      expect(engine.stops, 1);
+      await controller.playFromSystem();
+      expect(engine.opened, [stream, stream]);
+    } finally {
+      controller.dispose();
+      await engine.dispose();
+    }
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('重设和取消定时不会误停，暂停和换台期间倒计时继续', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final engine = _RecordingPlayer();
+    final controller =
+        PlaybackController(player: Player(platformPlayer: engine));
+    try {
+      await controller.tune(stream);
+      controller.setSleepTimer(const Duration(seconds: 1));
+      controller.setSleepTimer(const Duration(seconds: 4));
+      await controller.pause();
+      await tester.pump(const Duration(seconds: 2));
+      expect(controller.state.sleepRemainingSec, 2);
+      expect(engine.stops, 0);
+      controller.setSleepTimer(Duration.zero);
+      await controller.resume();
+      await tester.pump(const Duration(seconds: 5));
+      expect(engine.stops, 0);
+      controller.setSleepTimer(const Duration(seconds: 2));
+      await controller.switchStation();
+      await tester.pump(const Duration(seconds: 3));
+      await controller.updateStreamUrl('https://radio.test/other');
+      expect(engine.opened, [stream, stream]);
+      expect(controller.state.userPaused, isTrue);
+      controller.setSleepTimer(const Duration(seconds: 1));
+      await controller.stop();
+      final stops = engine.stops;
+      await tester.pump(const Duration(seconds: 2));
+      expect(engine.stops, stops);
+      expect(controller.state.sleepRemainingSec, 0);
+    } finally {
+      controller.dispose();
+      await engine.dispose();
+    }
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('重连期间点击取消连接会停止重试', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final engine = _RecordingPlayer();
+    final controller =
+        PlaybackController(player: Player(platformPlayer: engine));
+    try {
+      await controller.tune(stream);
+      await tester.pump();
+      engine.disconnect();
+      await tester.pump();
+      expect(controller.state.phase, PlaybackPhase.reconnecting);
+      await controller.toggle(stream);
+      await tester.pump(const Duration(seconds: 4));
+      expect(engine.opened, [stream]);
+      expect(controller.state.userPaused, isTrue);
+    } finally {
+      controller.dispose();
+      await engine.dispose();
+    }
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   for (final platform in [TargetPlatform.iOS, TargetPlatform.macOS]) {
     test(

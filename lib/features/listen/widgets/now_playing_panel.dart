@@ -28,6 +28,7 @@ import '../../track/track_details.dart';
 import '../../track/track_review_panel.dart';
 import 'bitrate_row.dart';
 import 'feedback_sheet.dart';
+import 'sleep_timer_button.dart';
 import 'vote_panel.dart';
 
 /// 正在放送面板:封面 + 曲名 + 直播进度 + 控制排(收藏 / 播放 / 反馈)。
@@ -136,6 +137,7 @@ class _NowPlayingPanelState extends ConsumerState<NowPlayingPanel> {
         playback:
             _PlayBar(onToggle: _onMainButton, compact: widget.inlineBitrate),
         clock: const _ListeningClock(),
+        sleepTimer: const SleepTimerButton(),
         error: const _PlaybackError(),
         volume: _VolumeControl(desktopInline: !widget.inlineBitrate),
         vote: showVote

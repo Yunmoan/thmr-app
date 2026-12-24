@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' show max;
 
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
@@ -22,6 +23,7 @@ class PlaybackState {
   final double volume; // 0-100
   final double lastAudibleVolume; // 取消静音时恢复的音量
   final int listenedSec; // 本次会话累计秒数，暂停不计时，换曲仍延续。
+  final int sleepRemainingSec; // 定时关闭按实际时间倒计时，0 表示未启用。
   final String? error;
 
   const PlaybackState({
@@ -30,6 +32,7 @@ class PlaybackState {
     this.volume = 100,
     this.lastAudibleVolume = 100,
     this.listenedSec = 0,
+    this.sleepRemainingSec = 0,
     this.error,
   });
 
@@ -43,6 +46,7 @@ class PlaybackState {
     double? volume,
     double? lastAudibleVolume,
     int? listenedSec,
+    int? sleepRemainingSec,
     String? error,
     bool clearError = false,
   }) =>
@@ -53,6 +57,7 @@ class PlaybackState {
         lastAudibleVolume: lastAudibleVolume ??
             (volume != null && volume > 0 ? volume : this.lastAudibleVolume),
         listenedSec: listenedSec ?? this.listenedSec,
+        sleepRemainingSec: sleepRemainingSec ?? this.sleepRemainingSec,
         error: clearError ? null : (error ?? this.error),
       );
 }
@@ -97,6 +102,7 @@ class PlaybackController extends StateNotifier<PlaybackState> {
   Timer? _reconnectTimer;
   Timer? _decodeRecoveryTimer;
   Timer? _listenTimer;
+  Timer? _sleepTimer;
   String? _currentUrl;
   bool _resumeAfterChannelChange = false;
   int _openRevision = 0;
@@ -320,12 +326,12 @@ class PlaybackController extends StateNotifier<PlaybackState> {
     }
   }
 
-  /// 收听面板和迷你窗共用主播放键。空闲或重连中重新连流，连接、缓冲或播放中则暂停。
+  /// 收听面板和迷你窗共用主播放键。空闲时连流，连接、重连、缓冲或播放中则暂停。
   Future<void> toggle(String? streamUrl) async {
     switch (state.phase) {
       case PlaybackPhase.idle:
-      case PlaybackPhase.reconnecting:
         if (streamUrl != null) await tune(streamUrl);
+      case PlaybackPhase.reconnecting:
       case PlaybackPhase.connecting:
       case PlaybackPhase.buffering:
       case PlaybackPhase.online:
@@ -371,18 +377,49 @@ class PlaybackController extends StateNotifier<PlaybackState> {
     }
   }
 
-  Future<void> stop() async {
+  /// 暂停、切换频道或重连不重置倒计时。传入零可取消定时。
+  void setSleepTimer(Duration duration) {
+    _sleepTimer?.cancel();
+    final seconds = duration.inSeconds;
+    if (seconds <= 0) {
+      state = state.copyWith(sleepRemainingSec: 0);
+      return;
+    }
+    final start = DateTime.now();
+    _sleepTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      // 设备休眠后按实际经过时间补齐，系统时钟回拨也不延长倒计时。
+      final elapsed =
+          max(timer.tick, DateTime.now().difference(start).inSeconds);
+      final remaining = seconds - elapsed;
+      if (remaining > 0) {
+        state = state.copyWith(sleepRemainingSec: remaining);
+      } else {
+        unawaited(_stop(sleepExpired: true));
+      }
+    });
+    state = state.copyWith(sleepRemainingSec: seconds);
+  }
+
+  Future<void> stop() => _stop(sleepExpired: false);
+
+  Future<void> _stop({required bool sleepExpired}) async {
+    _sleepTimer?.cancel();
     _resumeAfterChannelChange = false;
     _openRevision++;
     _currentUrl = null;
     _cancelRecovery();
     // stop 不重置音量(保持与持久化值、播放器实际音量一致)
     state = PlaybackState(
+      // 定时到期后保留收听时长，阻止首页自动播放再次启动。
+      userPaused: sleepExpired,
+      listenedSec: sleepExpired ? state.listenedSec : 0,
       volume: state.volume,
       lastAudibleVolume: state.lastAudibleVolume,
     );
     if (_useLocalRelay) sharedRadioStream.stop();
+    final revision = _openRevision;
     await _player.stop();
+    if (_disposed || revision != _openRevision) return;
     unawaited(updateSystemMediaPlayback(playing: false, stopped: true));
   }
 
@@ -416,6 +453,7 @@ class PlaybackController extends StateNotifier<PlaybackState> {
     _disposed = true;
     _cancelRecovery();
     _listenTimer?.cancel();
+    _sleepTimer?.cancel();
     _playingSubscription.cancel();
     _bufferingSubscription.cancel();
     _positionSubscription.cancel();
