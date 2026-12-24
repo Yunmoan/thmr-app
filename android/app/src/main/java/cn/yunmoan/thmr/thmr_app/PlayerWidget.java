@@ -154,7 +154,8 @@ public final class PlayerWidget extends AppWidgetProvider {
             var metrics = context.getResources().getDisplayMetrics();
             Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
             paint.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, size, metrics));
-            listenerSize = Math.max(8, Math.min(size, size * available * metrics.density / paint.measureText(listeners)));
+            // 启动器会分别对边距、封面和按钮取整，留出少量余量避免末字被省略。
+            listenerSize = Math.max(8, Math.min(size, size * (available - 2) * metrics.density / paint.measureText(listeners)));
         }
         lines.setTextViewTextSize(R.id.listeners, TypedValue.COMPLEX_UNIT_SP, listenerSize);
         if (content.slide) lines.setInt(R.id.subtitle_switch, "setDisplayedChild", 0);

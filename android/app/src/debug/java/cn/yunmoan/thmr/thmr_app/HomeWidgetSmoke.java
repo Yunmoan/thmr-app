@@ -66,7 +66,8 @@ public final class HomeWidgetSmoke extends Instrumentation {
     }
 
     private static void checkMotion(Context context) {
-        for (int[] size : new int[][]{{128, 70}, {272, 70}, {128, 156}, {128, 242}, {272, 156}}) {
+        for (int[] size : new int[][]{{100, 54}, {112, 62}, {128, 70}, {272, 70},
+                {128, 120}, {128, 156}, {128, 242}, {272, 156}}) {
             int w = size[0], h = size[1];
             WidgetContent content = new WidgetContent();
             Map<String, Object> state = new HashMap<>();

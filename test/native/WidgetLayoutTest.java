@@ -22,7 +22,7 @@ public final class WidgetLayoutTest {
                     if (layout.cover < 24 || layout.cover > Math.min(inside, h - 2 * layout.vertical)
                             || layout.button > available || text < 20
                             || (!layout.strip && (text < controls + 20 || available - layout.button < 22))
-                            || (layout.strip && layout.end <= layout.side)) {
+                            || (layout.strip && (text < 40 || layout.end <= layout.side))) {
                         throw new AssertionError("组件空间不足 " + w + "×" + h + " @" + fontScale
                                 + " 封面" + layout.cover + " 文字" + text + " 控制" + controls);
                     }

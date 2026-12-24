@@ -15,11 +15,14 @@ adb -d install -r build/app/outputs/flutter-apk/app-debug.apk
 
 调试版为 `THMR Dev`（`cn.yunmoan.thmr.thmr_app.debug`），独立于正式版。不要卸载正式版来处理签名冲突。原生布局、组件声明和快捷方式修改后重新打包安装。应用内的正式版升级包不能覆盖开发包。
 
+使用 x86_64 模拟器时，将构建参数改为 `--target-platform android-x64`。先用 `adb devices` 确认序列号，再将安装与验证命令中的 `adb -d` 替换为 `adb -s emulator-5554`（以实际序列号为准），避免同时连接手机时操作错设备。
+
 ## 无窗口验证
 
 ```powershell
 javac -encoding UTF-8 -d build/widget-java android/app/src/main/java/cn/yunmoan/thmr/thmr_app/WidgetLayout.java test/native/WidgetLayoutTest.java
 java -cp build/widget-java cn.yunmoan.thmr.thmr_app.WidgetLayoutTest
+python tool/test_android_shortcuts.py
 flutter test --no-pub test/android_home_test.dart test/station_provider_test.dart test/playback_volume_test.dart test/media_controls_test.dart test/collection_detail_actions_test.dart
 adb -d shell am instrument -w cn.yunmoan.thmr.thmr_app.debug/cn.yunmoan.thmr.thmr_app.HomeWidgetSmoke
 adb -d exec-out run-as cn.yunmoan.thmr.thmr_app.debug cat cache/home-preview.png > build/home-preview.png

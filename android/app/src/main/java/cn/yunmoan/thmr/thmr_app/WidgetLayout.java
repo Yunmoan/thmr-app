@@ -11,18 +11,19 @@ final class WidgetLayout {
         wide = !strip && width >= 216 && width >= height * 1.28f;
         tall = !strip && height >= width * 1.72f;
         boolean compact = width < 145;
-        side = strip ? clamp(Math.round(width * .057f), 5, 14)
+        side = strip ? clamp((width - 96) / 8, 2, 14)
                 : clamp(Math.round(Math.min(width, height) * .078f), 8, 20);
         end = side + (strip ? (width >= 210 ? 5 : 2) : 0);
         vertical = strip ? 0 : wide ? Math.max(6, side - 4) : side;
-        gap = width < 120 ? 3 : compact ? 5 : width >= 260 ? 14 : 8;
+        gap = strip && width < 152 ? clamp((width - 120) / 4, 2, 8)
+                : width < 120 ? 3 : compact ? 5 : width >= 260 ? 14 : 8;
         int innerWidth = width - side - end, innerHeight = height - 2 * vertical;
         if (strip) {
-            // 横条先给文字留出最小净宽，再分配方形封面和按钮。
-            int textWidth = width < 120 ? 30 : 44;
-            int pair = (innerWidth - 2 * gap - textWidth) / 2;
-            button = clamp(Math.min(height - 10, pair), 26, 44);
-            cover = clamp(Math.min(height - 12, pair), 24, 60);
+            // 横条为三位数人数预留至少 40dp，优先收紧边距以保留方形封面和播放按钮。
+            int textWidth = clamp(width - 88, 40, 44);
+            int room = innerWidth - 2 * gap - textWidth;
+            button = clamp(Math.min(height - 10, room / 2), 26, 44);
+            cover = clamp(Math.min(height - 12, room - button), 24, 60);
             titleSize = width < 120 ? 10 : width < 210 ? 13 : 15;
             titleLines = 1;
             showArtist = showFavorite = false;

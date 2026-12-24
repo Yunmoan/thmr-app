@@ -141,9 +141,9 @@ class AndroidHome with WidgetsBindingObserver {
 
     ref.listenManual(playbackProvider.select((s) => (s.phase, s.userPaused)),
         (_, __) => flushSnapshot());
+    // 同一首歌也可能补齐标题、歌手或封面，此时曲目代数和人数都不会改变。
     ref.listenManual(
-        stationProvider.select((s) => (s.trackGeneration, s.status?.listeners)),
-        (_, __) => flushSnapshot());
+        stationProvider.select((s) => s.status), (_, __) => flushSnapshot());
     await _ready();
   }
 

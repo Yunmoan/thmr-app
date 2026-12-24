@@ -40,13 +40,13 @@ class _Station extends StateNotifier<StationUiState> implements StationPoller {
     changeListeners(42);
   }
 
-  void changeListeners(int count) {
+  void changeListeners(int count, {String title = '下一首'}) {
     state = StationUiState(
         trackGeneration: 1,
         status: StationStatus.fromJson({
           'station': {'id': 'test', 'name': '测试电台'},
           'totals': {'listeners': count},
-          'current': {'trackId': 'two', 'title': '下一首', 'artist': '歌手'},
+          'current': {'trackId': 'two', 'title': title, 'artist': '歌手'},
         }));
   }
 }
@@ -238,10 +238,17 @@ void main() {
     expect(keys.last, key);
     station.changeListeners(0);
     await tester.idle();
+    // 电台可能在曲目和人数不变时补齐元数据，重复轮询不应重复推送。
+    station.changeListeners(0, title: '更正后的曲名');
+    await tester.idle();
+    expect(titles.last, '更正后的曲名');
+    expect(keys.last, key);
+    station.changeListeners(0, title: '更正后的曲名');
+    await tester.idle();
     await tap('pause');
     expect(updates.last, ('idle', true));
     await tester.pumpAndSettle();
-    expect(updates, hasLength(6));
+    expect(updates, hasLength(7));
     await tester.pumpWidget(const SizedBox());
   });
 
