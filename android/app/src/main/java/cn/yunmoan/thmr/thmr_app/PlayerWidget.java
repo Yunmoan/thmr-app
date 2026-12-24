@@ -114,13 +114,28 @@ public final class PlayerWidget extends AppWidgetProvider {
         view.setViewPadding(R.id.info, layout.strip || layout.wide ? gap : 0, 0, layout.strip ? gap : 0, 0);
         square(view, R.id.artwork, layout.cover);
         square(view, R.id.toggle, layout.button);
+        // 桌面给出的宽高比可能和实际容器不一致。给立绘留出纵向空间，
+        // 让 fitStart 按真实宽度等比显示，由外层卡片裁去底部。
+        view.setInt(R.id.wallpaper, "setBackgroundColor", theme.paper);
+        if (Build.VERSION.SDK_INT >= 31) {
+            view.setViewLayoutHeight(R.id.wallpaper, height * (layout.strip ? 3 : 2), TypedValue.COMPLEX_UNIT_DIP);
+            if (!layout.wide && !layout.strip) {
+                // MATCH_PARENT 是布局常量，按 dp 转换会改变它的值。
+                view.setViewLayoutWidth(R.id.cover_frame, layout.tall
+                                ? android.view.ViewGroup.LayoutParams.MATCH_PARENT : layout.cover,
+                        layout.tall ? TypedValue.COMPLEX_UNIT_PX : TypedValue.COMPLEX_UNIT_DIP);
+            }
+        }
+        int inset = layout.tall ? Math.round((layout.vertical + layout.cover) * density) : 0;
+        view.setViewPadding(R.id.wallpaper, 0, inset, 0, 0);
         view.setImageViewBitmap(R.id.wallpaper, theme.background(context, width, height, layout));
         view.setTextColor(R.id.title, theme.ink);
         view.setTextColor(R.id.status, theme.muted);
         view.setTextViewTextSize(R.id.title, TypedValue.COMPLEX_UNIT_SP, layout.titleSize);
         if (Build.VERSION.SDK_INT >= 31) view.setInt(R.id.title, "setMaxLines", layout.titleLines);
         String phase = text(state, "phase", "idle");
-        boolean shortLabel = width < 130;
+        boolean shortLabel = width < 130 || (layout.strip && width < 170)
+                || (layout.wide && width - layout.side - layout.end - layout.cover - layout.gap - 2 * layout.button < 40);
         String label = switch (phase) {
             case "online" -> shortLabel ? "直播" : "● 直播";
             case "connecting" -> shortLabel ? "连接" : "连接中";
@@ -135,14 +150,10 @@ public final class PlayerWidget extends AppWidgetProvider {
         view.setTextViewText(R.id.title, text(state, "title", width < 145 ? "THMR" : "东方音乐电台"));
         if (layout.strip) {
             float fontScale = context.getResources().getConfiguration().fontScale;
-            boolean twoLines = height >= (layout.titleSize + 10) * 1.35f * fontScale + 4;
+            boolean twoLines = height >= (layout.titleSize + 11) * 1.35f * fontScale + 4;
             view.setViewVisibility(R.id.status, twoLines ? View.VISIBLE : View.GONE);
         }
-        if (layout.wide) {
-            view.setViewVisibility(R.id.station, layout.station ? View.VISIBLE : View.GONE);
-            view.setTextViewText(R.id.station, text(state, "station", "THMR"));
-            view.setTextColor(R.id.station, theme.muted);
-        }
+
         if (!layout.strip) {
             view.setTextViewText(R.id.artist, artist.isEmpty() ? "点击收听直播" : artist);
             view.setViewVisibility(R.id.artist, layout.showArtist ? View.VISIBLE : View.GONE);

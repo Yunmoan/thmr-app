@@ -96,41 +96,33 @@ final class WidgetTheme {
         long key = ((long) width << 40) | ((long) height << 16) | layout.cover;
         Bitmap cached = backgrounds.get(key);
         if (cached != null) return cached;
-        // 限制跨进程传递的位图体积。保留实际长宽比，避免立绘被横向拉宽。
-        float scale = Math.min(2f, 600f / Math.max(width, height));
-        int w = Math.max(1, Math.round(width * scale)), h = Math.max(1, Math.round(height * scale));
+        // 背景色由视图铺满。立绘单独按比例绘制，给上报高度偏小的桌面保留下方画面。
+        int artArea = layout.tall ? height - layout.side - layout.cover : height;
+        float scale = Math.min(2f, 600f / Math.max(width, artArea * 1.4f));
+        int w = Math.max(1, Math.round(width * scale));
+        int h = Math.max(1, Math.round(artArea * 1.4f * scale));
         Bitmap bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bitmap);
-        canvas.drawColor(paper);
         Bitmap image = character(context);
-        Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
         if (image != null) {
-            // 右侧保留人物面部，左侧和底部让给封面、曲名及控制区。
-            boolean strip = layout.strip;
-            float artWidth = Math.min(w * (strip ? .62f : .88f),
-                    h * (strip ? 1.7f : 1.16f) * image.getWidth() / image.getHeight());
-            float artHeight = artWidth * image.getHeight() / image.getWidth();
+            Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
+            float ratio = (float) image.getWidth() / image.getHeight();
+            float artWidth = Math.min(w * (layout.strip ? .54f : .93f),
+                    artArea * scale * (layout.strip ? 1.45f : 1.38f) * ratio);
             float right = w;
-            float top = 0;
-            if (strip) {
-                right -= Math.min(w * .18f, h * .75f);
-                top = -artHeight * .05f;
-            } else if (layout.tall) {
-                // 高卡在封面下方露出人物，避免封面盖住脸。
-                top = (layout.side + layout.cover) * scale - artHeight * .06f;
-                right += artWidth * .15f;
-            } else if (!layout.wide) {
-                right += artWidth * .24f;
-            }
-            paint.setAlpha(250);
-            canvas.drawBitmap(image, null, new RectF(right - artWidth, top, right, top + artHeight), paint);
+            if (layout.strip) right -= Math.min(w * .09f, height * scale * .55f);
+            else if (layout.wide) right += artWidth * .17f;
+            else right += artWidth * .24f;
+            canvas.drawBitmap(image, null, new RectF(right - artWidth, 0, right, artWidth / ratio), paint);
+            // 渐变只覆盖立绘，避免实际卡片较高时产生色块边界。
+            paint.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC_ATOP));
+            paint.setShader(new LinearGradient(0, 0, 0, h, wash, new float[]{0, .54f, 1}, Shader.TileMode.CLAMP));
+            paint.setAlpha(205);
+            canvas.drawRect(0, 0, w, h, paint);
+            paint.setShader(new LinearGradient(0, 0, w * .94f, 0, paper, paper & 0x00ffffff, Shader.TileMode.CLAMP));
+            paint.setAlpha(255);
+            canvas.drawRect(0, 0, w, h, paint);
         }
-        paint.setAlpha(255);
-        paint.setShader(new LinearGradient(0, 0, 0, h, wash, new float[]{0, .54f, 1}, Shader.TileMode.CLAMP));
-        canvas.drawRect(0, 0, w, h, paint);
-        // 曲名侧加一层渐隐底，避免深色线稿抢占文字对比度。
-        paint.setShader(new LinearGradient(0, 0, w * .88f, 0, paper, paper & 0x00ffffff, Shader.TileMode.CLAMP));
-        canvas.drawRect(0, 0, w, h, paint);
         backgrounds.put(key, bitmap);
         return bitmap;
     }

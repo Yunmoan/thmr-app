@@ -2,13 +2,16 @@
     android:id="@+id/card" android:layout_width="match_parent" android:layout_height="match_parent"
     android:background="@drawable/widget_surface" android:clipToOutline="true">
     <ImageView android:id="@+id/wallpaper" android:layout_width="match_parent"
-        android:layout_height="match_parent" android:scaleType="fitXY"
+        android:layout_height="match_parent" android:scaleType="fitStart"
         android:importantForAccessibility="no"/>
     <LinearLayout android:id="@+id/content" android:layout_width="match_parent" android:layout_height="match_parent"
         android:orientation="vertical" android:gravity="center_vertical" android:padding="10dp">
-        <ImageView android:id="@+id/artwork" android:layout_width="44dp" android:layout_height="44dp"
-            android:scaleType="centerCrop" android:background="@drawable/widget_cover"
-            android:clipToOutline="true" android:src="@mipmap/ic_launcher" android:contentDescription="收听"/>
+        <FrameLayout android:id="@+id/cover_frame" android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+            <ImageView android:id="@+id/artwork" android:layout_width="44dp" android:layout_height="44dp"
+                android:layout_gravity="center_horizontal" android:scaleType="centerCrop" android:background="@drawable/widget_cover"
+                android:clipToOutline="true" android:src="@mipmap/ic_launcher" android:contentDescription="收听"/>
+        </FrameLayout>
         <LinearLayout android:id="@+id/info" android:layout_width="match_parent" android:layout_height="0dp"
             android:layout_weight="1" android:gravity="center_vertical" android:orientation="vertical">
             <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content"

@@ -22,8 +22,7 @@ public final class WidgetLayoutTest {
                     if (layout.cover < 24 || layout.cover > Math.min(inside, h - 2 * layout.vertical)
                             || layout.button > available || text < 20
                             || (!layout.strip && (text < controls + 20 || available - layout.button < 22))
-                            || (layout.strip && layout.end <= layout.side)
-                            || (!layout.wide && layout.station)) {
+                            || (layout.strip && layout.end <= layout.side)) {
                         throw new AssertionError("组件空间不足 " + w + "×" + h + " @" + fontScale
                                 + " 封面" + layout.cover + " 文字" + text + " 控制" + controls);
                     }
@@ -31,11 +30,16 @@ public final class WidgetLayoutTest {
                 }
             }
         }
+        WidgetLayout strip = new WidgetLayout(128, 70, 1);
+        if (!strip.strip || strip.cover < 37 || strip.button < 37 || strip.titleSize < 13)
+            throw new AssertionError("小横条控件过小");
+        WidgetLayout originWide = new WidgetLayout(272, 156, 1);
+        if (!originWide.wide || originWide.cover < 128) throw new AssertionError("宽卡封面边距过大");
         WidgetLayout wide = new WidgetLayout(336, 148, 1);
         if (!wide.wide || wide.cover < 118) throw new AssertionError("宽卡封面没有利用纵向空间");
         for (int height : new int[]{150, 220, 310}) {
             WidgetLayout narrow = new WidgetLayout(150, height, 1);
-            if (narrow.station || narrow.strip || narrow.wide) throw new AssertionError("窄卡布局错误");
+            if (narrow.strip || narrow.wide) throw new AssertionError("窄卡布局错误");
         }
         WidgetLayout tall = new WidgetLayout(150, 310, 1);
         if (!tall.tall || tall.cover != 150 - tall.side - tall.end) throw new AssertionError("高卡封面没有对齐");

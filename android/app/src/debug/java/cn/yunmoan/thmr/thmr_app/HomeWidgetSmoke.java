@@ -72,7 +72,8 @@ public final class HomeWidgetSmoke extends Instrumentation {
         draw(context, canvas, 36, 36, 336, 62, state, cover);
         draw(context, canvas, 36, 252, 150, 60, state, cover);
         draw(context, canvas, 36, 462, 150, 150, state, cover);
-        draw(context, canvas, 594, 252, 150, 220, state, cover);
+        // 模拟桌面上报的窄卡宽度小于实际可用宽度。
+        draw(context, canvas, 594, 252, 150, 220, state, cover, 128, 242);
         draw(context, canvas, 36, 942, 336, 148, state, cover);
         state.put("title", "少女綺想曲 ～ Dream Battle");
         draw(context, canvas, 36, 1416, 150, 310, state, cover);
@@ -83,7 +84,12 @@ public final class HomeWidgetSmoke extends Instrumentation {
 
     private static void draw(Context context, Canvas canvas, int x, int y, int width, int height,
                       Map<String, Object> state, Bitmap cover) {
-        RemoteViews views = PlayerWidget.createView(context, width, height, state, cover);
+        draw(context, canvas, x, y, width, height, state, cover, width, height);
+    }
+
+    private static void draw(Context context, Canvas canvas, int x, int y, int width, int height,
+                      Map<String, Object> state, Bitmap cover, int reportedWidth, int reportedHeight) {
+        RemoteViews views = PlayerWidget.createView(context, reportedWidth, reportedHeight, state, cover);
         View card = views.apply(context, new FrameLayout(context));
         float density = context.getResources().getDisplayMetrics().density;
         int w = Math.round(width * density), h = Math.round(height * density);
@@ -95,6 +101,20 @@ public final class HomeWidgetSmoke extends Instrumentation {
         if (image.getWidth() != image.getHeight() || image.getWidth() <= 0 ||
                 play.getWidth() <= 0 || card.findViewById(R.id.title).getWidth() <= 0) {
             throw new IllegalStateException("组件布局异常 " + width + "×" + height);
+        }
+        android.widget.ImageView wallpaper = card.findViewById(R.id.wallpaper);
+        float[] matrix = new float[9];
+        wallpaper.getImageMatrix().getValues(matrix);
+        if (Math.abs(matrix[0] - matrix[4]) > .001f || matrix[5] != 0) {
+            throw new IllegalStateException("立绘未按原比例从顶部显示");
+        }
+        if (reportedWidth != width && android.os.Build.VERSION.SDK_INT >= 31) {
+            android.graphics.Rect bounds = new android.graphics.Rect();
+            image.getDrawingRect(bounds);
+            ((android.view.ViewGroup) card).offsetDescendantRectToMyCoords(image, bounds);
+            if (Math.abs(bounds.left + bounds.right - w) > 2) {
+                throw new IllegalStateException("竖卡封面未居中 " + bounds + " / " + w);
+            }
         }
         canvas.save();
         canvas.translate(x, y);
