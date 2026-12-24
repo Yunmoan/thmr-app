@@ -27,10 +27,14 @@ class ThmrTheme {
   static ThemeData dark([AccentTheme theme = AccentTheme.reimu]) =>
       _build(theme, Brightness.dark);
 
-  static ThemeData _build(AccentTheme theme, Brightness brightness) {
+  static ThmrTokens tokens(AccentTheme theme, Brightness brightness) {
     final preset = ThmrTokens.resolve(theme, brightness);
     // 浅色和深色模式都保留灵梦的原始绯红配色和浅色按钮标签。
-    final t = theme == AccentTheme.reimu ? preset : preset.accessible();
+    return theme == AccentTheme.reimu ? preset : preset.accessible();
+  }
+
+  static ThemeData _build(AccentTheme theme, Brightness brightness) {
+    final t = tokens(theme, brightness);
     final accent = t.accent;
     final base = GoogleFonts.notoSerifScTextTheme();
     final textTheme = base.apply(bodyColor: t.ink, displayColor: t.ink);

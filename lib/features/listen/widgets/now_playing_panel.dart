@@ -30,6 +30,64 @@ import 'bitrate_row.dart';
 import 'feedback_sheet.dart';
 import 'vote_panel.dart';
 
+/// 收听页与桌面组件共用收藏操作和账号检查。
+Future<void> toggleCurrentFavorite(BuildContext context, WidgetRef ref,
+    String stationId, CurrentTrack cur) async {
+  final auth = ref.read(authProvider);
+  if (!auth.signedIn) {
+    await showAccountLogin(context, ref);
+    return;
+  }
+  final api = ref.read(authProvider.notifier).api;
+  final write = ref.read(writeCollectionProvider);
+  final fs = ref.read(favoritesStatusProvider).asData?.value;
+  try {
+    if (fs != null &&
+        fs.favorited &&
+        fs.itemId != null &&
+        fs.collectionId != null) {
+      await write((api) => api.removeItem(fs.collectionId!, fs.itemId!));
+    } else {
+      // 默认收藏夹 = collections 首个(position 最小)
+      final String defaultCid;
+      if (fs != null && fs.collections.isNotEmpty) {
+        defaultCid = fs.collections.first.collectionId;
+      } else {
+        final cols = await api.collections();
+        if (!context.mounted ||
+            ref.read(authProvider).user?.id != auth.user?.id) {
+          return;
+        }
+        if (cols.isEmpty) {
+          ScaffoldMessenger.of(context).showThmrSnackBar(
+            context,
+            const SnackBar(content: Text('还没有收藏夹,请先在「收藏夹」页新建')),
+          );
+          return;
+        }
+        defaultCid = cols.first.id;
+      }
+      await write((api) => api.addToCollection(defaultCid,
+          stationId: stationId, trackId: cur.trackId));
+    }
+  } on ApiException catch (e) {
+    if (!context.mounted) return;
+    if (e.statusCode == 409) {
+      ScaffoldMessenger.of(context).showThmrSnackBar(
+          context, const SnackBar(content: Text('这首已经在收藏夹里了')));
+    } else if (e.statusCode == 401) {
+      await showAccountLogin(context, ref, force: true);
+    } else {
+      ScaffoldMessenger.of(context).showThmrSnackBar(
+          context, SnackBar(content: Text('操作失败:${e.message}')));
+    }
+  } catch (e) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context)
+        .showThmrSnackBar(context, const SnackBar(content: Text('网络异常,稍后再试')));
+  }
+}
+
 /// 正在放送面板:封面 + 曲名 + 直播进度 + 控制排(收藏 / 播放 / 反馈)。
 ///
 /// 播放面板主要订阅电台及收藏状态。播放器按钮、收听计时和音量各自订阅所需字段，
@@ -57,62 +115,6 @@ class _NowPlayingPanelState extends ConsumerState<NowPlayingPanel> {
     return ref
         .read(playbackProvider.notifier)
         .toggle(ref.read(streamUrlProvider));
-  }
-
-  Future<void> _toggleFavorite(CurrentTrack cur) async {
-    final auth = ref.read(authProvider);
-    if (!auth.signedIn) {
-      await showAccountLogin(context, ref);
-      return;
-    }
-    final api = ref.read(authProvider.notifier).api;
-    final write = ref.read(writeCollectionProvider);
-    final stationId = widget.status.station.id;
-    final fs = ref.read(favoritesStatusProvider).asData?.value;
-    try {
-      if (fs != null &&
-          fs.favorited &&
-          fs.itemId != null &&
-          fs.collectionId != null) {
-        await write((api) => api.removeItem(fs.collectionId!, fs.itemId!));
-      } else {
-        // 默认收藏夹 = collections 首个(position 最小)
-        final String defaultCid;
-        if (fs != null && fs.collections.isNotEmpty) {
-          defaultCid = fs.collections.first.collectionId;
-        } else {
-          final cols = await api.collections();
-          if (!mounted || ref.read(authProvider).user?.id != auth.user?.id) {
-            return;
-          }
-          if (cols.isEmpty) {
-            ScaffoldMessenger.of(context).showThmrSnackBar(
-              context,
-              const SnackBar(content: Text('还没有收藏夹,请先在「收藏夹」页新建')),
-            );
-            return;
-          }
-          defaultCid = cols.first.id;
-        }
-        await write((api) => api.addToCollection(defaultCid,
-            stationId: stationId, trackId: cur.trackId));
-      }
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      if (e.statusCode == 409) {
-        ScaffoldMessenger.of(context).showThmrSnackBar(
-            context, const SnackBar(content: Text('这首已经在收藏夹里了')));
-      } else if (e.statusCode == 401) {
-        await showAccountLogin(context, ref, force: true);
-      } else {
-        ScaffoldMessenger.of(context).showThmrSnackBar(
-            context, SnackBar(content: Text('操作失败:${e.message}')));
-      }
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showThmrSnackBar(
-          context, const SnackBar(content: Text('网络异常,稍后再试')));
-    }
   }
 
   @override
@@ -151,8 +153,10 @@ class _NowPlayingPanelState extends ConsumerState<NowPlayingPanel> {
       ),
       cur: cur,
       favorited: favorited,
-      onFavorite:
-          cur == null || widget.switching ? null : () => _toggleFavorite(cur),
+      onFavorite: cur == null || widget.switching
+          ? null
+          : () => toggleCurrentFavorite(
+              context, ref, widget.status.station.id, cur),
       onDetails: cur == null
           ? null
           : () => showTrackDetails(

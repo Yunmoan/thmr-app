@@ -453,10 +453,10 @@ Future<void> initBackgroundAudio() async {
   if (Platform.isAndroid || Platform.isIOS) {
     await AudioService.init(
       builder: () => audioHandler,
-      config: AudioServiceConfig(
+      config: const AudioServiceConfig(
         androidNotificationChannelId: 'cn.yunmoan.thmr.audio',
         androidNotificationChannelName: '东方音乐电台 THMR 播放',
-        androidNotificationOngoing: true,
+        // 暂停时保留前台服务。此模式下不能同时开启 ongoing 通知。
         androidStopForegroundOnPause: false,
       ),
     );

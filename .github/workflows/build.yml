@@ -230,6 +230,13 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-macos-cocoapods-
       - run: flutter pub get
+      # Flutter 3.47.5 的 AOT 编译器可能丢弃窗口 FFI 类型，导致两个架构的快照都生成失败。
+      # 仅在当前 SDK 的 macOS 构建和 AppKit 测试期间保留这些类型，升级后复查。
+      # https://github.com/flutter/flutter/issues/188060#issuecomment-4813078634
+      - name: Preserve macOS window FFI types during AOT compilation
+        id: window_ffi
+        if: needs.validate.outputs.flutter_version == '3.47.5'
+        run: git -C "$FLUTTER_ROOT" apply "$GITHUB_WORKSPACE/tool/macos_window_ffi.patch"
       - run: >-
           flutter build macos --release
           --build-name=${{ needs.validate.outputs.macos_version }}
@@ -247,6 +254,9 @@ jobs:
             "OBJROOT=$test_build_dir/Build/Intermediates.noindex" \
             "SYMROOT=$test_build_dir/Build/Products" \
             -only-testing:RunnerTests "ARCHS=arm64 x86_64" ONLY_ACTIVE_ARCH=NO
+      - name: Restore Flutter before caching the SDK
+        if: always() && steps.window_ffi.outcome == 'success'
+        run: git -C "$FLUTTER_ROOT" apply --reverse "$GITHUB_WORKSPACE/tool/macos_window_ffi.patch"
       - name: Check the universal app identity before distribution signing
         env:
           CLIENT_VERSION: ${{ needs.validate.outputs.macos_version }}

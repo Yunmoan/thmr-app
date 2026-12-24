@@ -1,0 +1,10 @@
+<ViewFlipper xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/artwork" android:layout_width="44dp" android:layout_height="44dp"
+    android:background="@drawable/widget_cover" android:clipToOutline="true"
+    android:inAnimation="@anim/widget_fade_in" android:outAnimation="@anim/widget_fade_out"
+    android:contentDescription="收听">
+    <ImageView android:id="@+id/cover_a" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:scaleType="centerCrop" android:src="@mipmap/ic_launcher"/>
+    <ImageView android:id="@+id/cover_b" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:scaleType="centerCrop"/>
+</ViewFlipper>

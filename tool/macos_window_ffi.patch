@@ -1,0 +1,27 @@
+--- a/packages/flutter/lib/src/widgets/_window_macos.dart
++++ b/packages/flutter/lib/src/widgets/_window_macos.dart
+@@ -743,3 +743,4 @@
++@pragma('vm:entry-point')
+ final class _WindowCreationRequest extends Struct {
+   @Bool()
+   external bool hasSize;
+@@ -770,3 +771,4 @@
++@pragma('vm:entry-point')
+ final class _Size extends Struct {
+   @Double()
+   external double width;
+@@ -783,3 +785,4 @@
++@pragma('vm:entry-point')
+ final class _Offset extends Struct {
+   @Double()
+   external double x;
+@@ -796,3 +799,4 @@
++@pragma('vm:entry-point')
+ final class _Rect extends Struct {
+   @Double()
+   external double left;
+@@ -819,3 +823,4 @@
++@pragma('vm:entry-point')
+ final class _Constraints extends Struct {
+   @Double()
+   external double minWidth;

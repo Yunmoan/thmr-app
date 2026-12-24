@@ -1,4 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Flutter 调试工具通过网络连接正在运行的应用。 -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- 仅调试包提供无窗口桌面组件验收入口。 -->
+    <instrumentation android:name="cn.yunmoan.thmr.thmr_app.HomeWidgetSmoke"
+        android:targetPackage="${applicationId}"/>
 </manifest>

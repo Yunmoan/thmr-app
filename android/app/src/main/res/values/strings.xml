@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">东方音乐电台THMR</string>
+    <string name="home_play">立即收听</string>
+    <string name="home_library">曲库</string>
+    <string name="home_collections">我的收藏</string>
+    <string name="home_account">我的</string>
+    <string name="player_widget">THMR · 正在放送</string>
+</resources>

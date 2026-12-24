@@ -24,6 +24,7 @@ import 'update_panel.dart';
 import 'radio_source_panel.dart';
 import '../diagnostics/diagnostics_screen.dart';
 import '../large_screen/large_screen_settings_panel.dart';
+import '../shell/android_home.dart';
 
 /// 「我的」页面集中展示账号、偏好设置和关于信息。
 class AccountScreen extends ConsumerStatefulWidget {
@@ -37,6 +38,53 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
   int _appearanceRevision = 0;
   ThemeMode? _pendingMode;
   AccentTheme? _pendingAccent;
+  bool _requestingWidget = false;
+
+  Future<void> _addPlayerWidget() async {
+    if (_requestingWidget) return;
+    _requestingWidget = true;
+    try {
+      final requested = await AndroidHome.requestPinWidget();
+      if (!mounted) return;
+      if (!requested) {
+        await _showWidgetSteps();
+        return;
+      }
+      // 部分桌面会接收请求后直接关闭确认页，始终保留手动添加路径。
+      final messenger = ScaffoldMessenger.of(context);
+      messenger.hideCurrentSnackBar();
+      messenger.showThmrSnackBar(
+        context,
+        SnackBar(
+          content: const Text('若桌面未显示添加提示，可手动添加'),
+          duration: const Duration(seconds: 7),
+          persist: false,
+          action: SnackBarAction(label: '查看步骤', onPressed: _showWidgetSteps),
+        ),
+      );
+    } finally {
+      _requestingWidget = false;
+    }
+  }
+
+  Future<void> _showWidgetSteps() async {
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('手动添加桌面小组件'),
+        content: const Text('1. 长按桌面空白处，打开「组件」或「小组件」。\n\n'
+            '2. 搜索 THMR，选择「THMR · 正在放送」并添加。\n\n'
+            '3. 长按已添加的小组件，拖动边框调整大小。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('知道了'),
+          ),
+        ],
+      ),
+    );
+  }
 
   Future<void> _selectAppearance({ThemeMode? mode, AccentTheme? accent}) async {
     final current = ref.read(settingsProvider);
@@ -238,6 +286,33 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
               ],
             ),
           ),
+          if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) ...[
+            const SizedBox(height: 10),
+            ThmrPanel(
+              onTap: _addPlayerWidget,
+              child: Row(children: [
+                Icon(Icons.widgets_outlined, size: 22, color: tokens.mutedInk),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('添加桌面小组件',
+                          style: Theme.of(context).textTheme.titleSmall),
+                      const SizedBox(height: 4),
+                      Text('在桌面查看当前歌曲、控制播放和收藏',
+                          style: Theme.of(context)
+                              .textTheme
+                              .bodySmall
+                              ?.copyWith(color: tokens.mutedInk)),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Icon(Icons.add_rounded, color: tokens.accent),
+              ]),
+            ),
+          ],
           if (supportsLargeScreenMode) ...[
             const SizedBox(height: 10),
             const LargeScreenSettingsEntry(),

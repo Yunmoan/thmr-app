@@ -15,8 +15,11 @@ import '../../shared/markdown/markdown_view.dart';
 import '../../shared/widgets/thmr_panel.dart';
 import '../large_screen/large_screen_controller.dart';
 
+/// Android 调试包使用独立包名，不能安装正式版更新。
 bool get supportsAppUpdates =>
-    !kIsWeb && defaultTargetPlatform != TargetPlatform.iOS;
+    !kIsWeb &&
+    defaultTargetPlatform != TargetPlatform.iOS &&
+    !(kDebugMode && defaultTargetPlatform == TargetPlatform.android);
 
 /// 更新弹窗正文宽度与两侧内边距；进度带需要横贯弹窗，因此留白由内容自己处理。
 const _updateBodyWidth = 460.0;

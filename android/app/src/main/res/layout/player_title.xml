@@ -1,0 +1,11 @@
+<ViewFlipper xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/title_switch" android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:measureAllChildren="false"
+    android:inAnimation="@anim/widget_slide_in" android:outAnimation="@anim/widget_slide_out">
+    <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false"
+        android:text="东方音乐电台" android:textSize="15sp" android:textColor="@color/home_ink" android:textStyle="bold"/>
+    <TextView android:id="@+id/title_alt" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false"
+        android:textSize="15sp" android:textColor="@color/home_ink" android:textStyle="bold"/>
+</ViewFlipper>

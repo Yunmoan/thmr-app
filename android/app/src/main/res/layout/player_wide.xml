@@ -1,0 +1,25 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/card" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/widget_surface" android:clipToOutline="true">
+    <ImageView android:id="@+id/wallpaper" android:layout_width="match_parent"
+        android:layout_height="match_parent" android:scaleType="fitStart"
+        android:importantForAccessibility="no"/>
+    <LinearLayout android:id="@+id/content" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:orientation="horizontal" android:gravity="center_vertical" android:padding="10dp">
+        <include layout="@layout/player_artwork" android:layout_width="88dp" android:layout_height="88dp"/>
+        <LinearLayout android:id="@+id/info" android:layout_width="0dp" android:layout_weight="1"
+            android:layout_height="wrap_content" android:orientation="vertical">
+            <include layout="@layout/player_title"/>
+            <FrameLayout android:id="@+id/artist_row" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:layout_marginTop="4dp">
+                <TextView android:id="@+id/artist" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false"
+                    android:text="点击收听直播" android:textSize="13sp" android:textColor="@color/home_muted"/>
+                <FrameLayout android:id="@+id/artist_rotation" android:layout_width="match_parent"
+                    android:layout_height="wrap_content"/>
+            </FrameLayout>
+            <include layout="@layout/player_controls" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:layout_marginTop="10dp"/>
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>
