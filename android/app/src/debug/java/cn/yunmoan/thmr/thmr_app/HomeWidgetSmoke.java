@@ -12,6 +12,8 @@ import android.os.Bundle;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.RemoteViews;
+import android.widget.TextView;
+import android.widget.ViewFlipper;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.util.HashMap;
@@ -46,7 +48,12 @@ public final class HomeWidgetSmoke extends Instrumentation {
                 throw new IllegalStateException("播放组件未注册");
             }
             Bitmap sheet = Bitmap.createBitmap(1080, 2382, Bitmap.Config.ARGB_8888);
-            runOnMainSync(() -> drawSheet(context, sheet));
+            runOnMainSync(() -> {
+                drawSheet(context, sheet);
+                if (android.os.Build.VERSION.SDK_INT >= 26 && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                    checkMotion(context);
+                }
+            });
             try (FileOutputStream file = new FileOutputStream(new File(context.getCacheDir(), "home-preview.png"))) {
                 sheet.compress(Bitmap.CompressFormat.PNG, 100, file);
             }
@@ -58,6 +65,76 @@ public final class HomeWidgetSmoke extends Instrumentation {
         }
     }
 
+    private static void checkMotion(Context context) {
+        for (int[] size : new int[][]{{128, 70}, {272, 70}, {128, 156}, {128, 242}, {272, 156}}) {
+            int w = size[0], h = size[1];
+            WidgetContent content = new WidgetContent();
+            Map<String, Object> state = new HashMap<>();
+            state.put("phase", "online");
+            state.put("title", "第一首");
+            state.put("artist", "歌手");
+            state.put("key", "one");
+            state.put("listeners", 123);
+            state.put("hasCover", true);
+            content.publish(state);
+            Bitmap first = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888);
+            content.setCover(first);
+            content.finishUpdate();
+            View card = PlayerWidget.createView(context, w, h, content).apply(context, new FrameLayout(context));
+            float density = context.getResources().getDisplayMetrics().density;
+            int width = Math.round(w * density), height = Math.round(h * density);
+            int exactWidth = View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY);
+            int exactHeight = View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY);
+            card.measure(exactWidth, exactHeight);
+            card.layout(0, 0, width, height);
+            View info = card.findViewById(R.id.info);
+            View heading = card.findViewById(R.id.title_switch);
+            int before = info.getTop() + heading.getTop();
+            ViewFlipper lines = card.findViewById(R.id.subtitle_switch);
+            lines.showNext();
+            card.measure(exactWidth, exactHeight);
+            card.layout(0, 0, width, height);
+            TextView count = (TextView) lines.getCurrentView();
+            if (before != info.getTop() + heading.getTop() || count.getLayout().getEllipsisCount(0) > 0) {
+                throw new IllegalStateException("轮播时标题跳动或人数截断 " + w + "×" + h);
+            }
+            if (!"123 人在听".contentEquals(count.getText()) || count.getAnimation() == null
+                    || !lines.isAutoStart() || lines.getFlipInterval() != 4000) {
+                throw new IllegalStateException("人数轮播异常");
+            }
+            Map<String, Object> update = new HashMap<>(state);
+            update.put("listeners", 0);
+            content.publish(update);
+            PlayerWidget.createView(context, w, h, content).reapply(context, card);
+            if (content.slide || content.fade || content.needsCover()) throw new IllegalStateException("人数触发切歌");
+            if (android.os.Build.VERSION.SDK_INT >= 31 && (lines != card.findViewById(R.id.subtitle_switch)
+                    || !"0 人在听".contentEquals(count.getText()) || lines.getCurrentView() != count)) {
+                throw new IllegalStateException("人数更新打断轮播");
+            }
+            Map<String, Object> next = new HashMap<>(update);
+            next.put("title", "第二首");
+            next.put("key", "two");
+            content.publish(next);
+            PlayerWidget.createView(context, w, h, content).reapply(context, card);
+            ViewFlipper title = card.findViewById(R.id.title_switch);
+            if (!content.needsCover() || content.cover != first || !content.slide
+                    || !"第二首".contentEquals(((TextView) title.getCurrentView()).getText())
+                    || title.getCurrentView().getAnimation() == null) {
+                throw new IllegalStateException("切歌文字或等待封面异常");
+            }
+            content.finishUpdate();
+            content.setCover(Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888));
+            PlayerWidget.createView(context, w, h, content).reapply(context, card);
+            ViewFlipper art = card.findViewById(R.id.artwork);
+            if (!content.fade || content.needsCover() || art.getChildAt(0).getAnimation() == null
+                    || art.getChildAt(1).getAnimation() == null) {
+                throw new IllegalStateException("封面未交叉渐变");
+            }
+            content.setCover(null);
+            if (content.cover != null) throw new IllegalStateException("封面失败后仍然显示旧图");
+        }
+    }
+
     static void drawSheet(Context context, Bitmap sheet) {
         Canvas canvas = new Canvas(sheet);
         canvas.drawColor(0xffddd4d9);
@@ -66,6 +143,7 @@ public final class HomeWidgetSmoke extends Instrumentation {
         state.put("phase", "online");
         state.put("title", "枯山水");
         state.put("artist", "イワクラコマキ");
+        state.put("listeners", 123);
         state.put("liked", true);
         Bitmap cover = android.graphics.BitmapFactory.decodeResource(
                 context.getResources(), R.drawable.ic_launcher_foreground);

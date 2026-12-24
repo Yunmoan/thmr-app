@@ -38,6 +38,7 @@ typedef HomeSnapshot = ({
   String station,
   String title,
   String artist,
+  int? listeners,
   String cover,
   PlaybackPhase phase,
   bool paused,
@@ -94,6 +95,7 @@ final homeSnapshotProvider = Provider<HomeSnapshot>((ref) {
     station: station?.name ?? '',
     title: track?.title ?? '',
     artist: track?.artist ?? '',
+    listeners: status?.listeners,
     cover: artwork,
     phase: phase,
     paused: paused,
@@ -130,7 +132,8 @@ class AndroidHome with WidgetsBindingObserver {
 
     ref.listenManual(playbackProvider.select((s) => (s.phase, s.userPaused)),
         (_, __) => flushSnapshot());
-    ref.listenManual(stationProvider.select((s) => s.trackGeneration),
+    ref.listenManual(
+        stationProvider.select((s) => (s.trackGeneration, s.status?.listeners)),
         (_, __) => flushSnapshot());
     await _ready();
   }
@@ -191,6 +194,8 @@ class AndroidHome with WidgetsBindingObserver {
       'station': snapshot.station,
       'title': snapshot.title,
       'artist': snapshot.artist,
+      'listeners': snapshot.listeners,
+      'hasCover': snapshot.cover.isNotEmpty,
       'phase': snapshot.phase.name,
       'paused': snapshot.paused,
       'liked': snapshot.liked,
@@ -216,19 +221,19 @@ class AndroidHome with WidgetsBindingObserver {
     });
     stream.addListener(listener);
     final image = await frame.future;
-    if (image == null) return;
     try {
       if (_disposed || revision != _revision) return;
       final bytes =
-          await image.image.toByteData(format: ui.ImageByteFormat.png);
-      if (bytes == null || _disposed || revision != _revision) return;
+          await image?.image.toByteData(format: ui.ImageByteFormat.png);
+      if (_disposed || revision != _revision) return;
+      // 下载失败也通知桌面结束等待，避免一直保留上一首的封面。
       await _channel.invokeMethod<void>('cover', {
         'key': snapshot.key,
         'bytes':
-            bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
+            bytes?.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
       });
     } finally {
-      image.dispose();
+      image?.dispose();
     }
   }
 

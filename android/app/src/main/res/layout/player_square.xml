@@ -8,18 +8,19 @@
         android:orientation="vertical" android:gravity="center_vertical" android:padding="10dp">
         <FrameLayout android:id="@+id/cover_frame" android:layout_width="match_parent"
             android:layout_height="wrap_content">
-            <ImageView android:id="@+id/artwork" android:layout_width="44dp" android:layout_height="44dp"
-                android:layout_gravity="center_horizontal" android:scaleType="centerCrop" android:background="@drawable/widget_cover"
-                android:clipToOutline="true" android:src="@mipmap/ic_launcher" android:contentDescription="收听"/>
+            <include layout="@layout/player_artwork" android:layout_width="44dp" android:layout_height="44dp" android:layout_gravity="center_horizontal"/>
         </FrameLayout>
         <LinearLayout android:id="@+id/info" android:layout_width="match_parent" android:layout_height="0dp"
             android:layout_weight="1" android:gravity="center_vertical" android:orientation="vertical">
-            <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false"
-                android:text="东方音乐电台" android:textSize="15sp" android:textColor="@color/home_ink" android:textStyle="bold"/>
-            <TextView android:id="@+id/artist" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false"
-                android:text="点击收听直播" android:textSize="12sp" android:textColor="@color/home_muted" android:layout_marginTop="2dp"/>
+            <include layout="@layout/player_title"/>
+            <FrameLayout android:id="@+id/artist_row" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:layout_marginTop="2dp">
+                <TextView android:id="@+id/artist" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false"
+                    android:text="点击收听直播" android:textSize="12sp" android:textColor="@color/home_muted"/>
+                <FrameLayout android:id="@+id/artist_rotation" android:layout_width="match_parent"
+                    android:layout_height="wrap_content"/>
+            </FrameLayout>
         </LinearLayout>
         <include layout="@layout/player_controls"/>
     </LinearLayout>

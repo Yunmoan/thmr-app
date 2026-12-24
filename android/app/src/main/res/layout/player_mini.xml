@@ -6,17 +6,18 @@
         android:importantForAccessibility="no"/>
     <LinearLayout android:id="@+id/content" android:layout_width="match_parent" android:layout_height="match_parent"
         android:orientation="horizontal" android:gravity="center_vertical" android:padding="10dp">
-        <ImageView android:id="@+id/artwork" android:layout_width="32dp" android:layout_height="32dp"
-            android:scaleType="centerCrop" android:background="@drawable/widget_cover"
-            android:clipToOutline="true" android:src="@mipmap/ic_launcher" android:contentDescription="收听"/>
+        <include layout="@layout/player_artwork" android:layout_width="32dp" android:layout_height="32dp"/>
         <LinearLayout android:id="@+id/info" android:layout_width="0dp" android:layout_weight="1"
             android:layout_height="wrap_content" android:orientation="vertical">
-            <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false"
-                android:text="东方音乐电台" android:textSize="13sp" android:textColor="@color/home_ink" android:textStyle="bold"/>
-            <TextView android:id="@+id/status" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false"
-                android:text="待收听" android:textSize="11sp" android:textColor="@color/home_muted" android:layout_marginTop="3dp"/>
+            <include layout="@layout/player_title"/>
+            <FrameLayout android:id="@+id/status_row" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:layout_marginTop="3dp">
+                <TextView android:id="@+id/status" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false"
+                    android:text="待收听" android:textSize="11sp" android:textColor="@color/home_muted"/>
+                <FrameLayout android:id="@+id/status_rotation" android:layout_width="match_parent"
+                    android:layout_height="wrap_content"/>
+            </FrameLayout>
         </LinearLayout>
         <ImageView android:id="@+id/toggle" android:layout_width="36dp" android:layout_height="36dp"
             android:contentDescription="@string/home_play" android:src="@drawable/home_play"/>

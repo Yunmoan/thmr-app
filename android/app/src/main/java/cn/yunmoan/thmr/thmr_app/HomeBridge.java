@@ -4,7 +4,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import java.util.Collections;
 import java.util.Map;
 
 import io.flutter.embedding.engine.FlutterEngine;
@@ -17,8 +16,7 @@ public final class HomeBridge implements FlutterPlugin {
     private MethodChannel channel;
     private boolean ready;
     private String pending;
-    private Map<String, Object> state = Collections.emptyMap();
-    private Bitmap cover;
+    private final WidgetContent content = new WidgetContent();
 
     static void attach(FlutterEngine engine, Intent intent) {
         boolean first = !engine.getPlugins().has(HomeBridge.class);
@@ -44,12 +42,8 @@ public final class HomeBridge implements FlutterPlugin {
         return true;
     }
 
-    static Map<String, Object> snapshot() {
-        return active == null ? Collections.emptyMap() : active.state;
-    }
-
-    static Bitmap artwork() {
-        return active == null ? null : active.cover;
+    static WidgetContent content() {
+        return active == null ? new WidgetContent() : active.content;
     }
 
     @Override
@@ -66,17 +60,17 @@ public final class HomeBridge implements FlutterPlugin {
                 }
                 case "publish" -> {
                     Map<String, Object> next = call.arguments();
-                    if (!java.util.Objects.equals(state.get("key"), next.get("key"))) cover = null;
                     WidgetTheme.save(context, call.argument("theme"));
-                    state = next;
+                    content.publish(next);
                     boolean visible = PlayerWidget.refresh(context);
-                    result.success(visible && cover == null);
+                    result.success(visible && content.needsCover());
                 }
                 case "cover" -> {
                     byte[] bytes = call.argument("bytes");
-                    if (bytes != null && bytes.length <= 256 * 1024
-                            && state.get("key").equals(call.argument("key"))) {
-                        cover = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+                    if (content.needsCover() && content.state.get("key").equals(call.argument("key"))) {
+                        Bitmap image = bytes == null || bytes.length > 256 * 1024 ? null
+                                : BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+                        content.setCover(image);
                         PlayerWidget.refresh(context);
                     }
                     result.success(null);

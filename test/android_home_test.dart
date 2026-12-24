@@ -36,10 +36,15 @@ class _Station extends StateNotifier<StationUiState> implements StationPoller {
 
   @override
   Future<void> refresh() async {
+    changeListeners(42);
+  }
+
+  void changeListeners(int count) {
     state = StationUiState(
         trackGeneration: 1,
         status: StationStatus.fromJson({
           'station': {'id': 'test', 'name': '测试电台'},
+          'totals': {'listeners': count},
           'current': {'trackId': 'two', 'title': '下一首', 'artist': '歌手'},
         }));
   }
@@ -88,6 +93,7 @@ void main() {
     key: 'main/123/456',
     title: '测试曲目',
     artist: '测试作者',
+    listeners: 27,
     station: 'THMR',
     cover: 'https://example.invalid/cover?token=private',
     phase: PlaybackPhase.online,
@@ -138,6 +144,8 @@ void main() {
     expect(played, 1);
     expect(publications.single['title'], snapshot.title);
     expect(publications.single['theme'], snapshot.theme);
+    expect(publications.single['listeners'], 27);
+    expect(publications.single['hasCover'], isTrue);
     expect(publications.single.toString(), isNot(contains('private')));
     final container =
         ProviderScope.containerOf(tester.element(find.byType(_Host)));
@@ -165,11 +173,15 @@ void main() {
     final messenger = tester.binding.defaultBinaryMessenger;
     final updates = <(String, bool)>[];
     final titles = <String>[];
+    final counts = <int?>[];
+    final keys = <String>[];
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'ready') return '';
       if (call.method == 'publish') {
         final values = call.arguments as Map;
         titles.add(values['title'] as String);
+        counts.add(values['listeners'] as int?);
+        keys.add(values['key'] as String);
         updates.add((values['phase'] as String, values['paused'] as bool));
       }
       return false;
@@ -196,6 +208,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(updates.last, ('idle', false));
+    expect(counts.last, isNull);
     updates.clear();
 
     // 模拟应用退到桌面，只处理平台消息和微任务，不调用 pump。
@@ -216,10 +229,18 @@ void main() {
     await station.refresh();
     await tester.idle();
     expect(titles.last, '下一首');
+    expect(counts.last, 42);
+    final key = keys.last;
+    station.changeListeners(0);
+    await tester.idle();
+    expect(counts.last, 0);
+    expect(keys.last, key);
+    station.changeListeners(0);
+    await tester.idle();
     await tap('pause');
     expect(updates.last, ('idle', true));
     await tester.pumpAndSettle();
-    expect(updates, hasLength(5));
+    expect(updates, hasLength(6));
     await tester.pumpWidget(const SizedBox());
   });
 

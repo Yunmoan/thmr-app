@@ -19,7 +19,7 @@ final class WidgetLayout {
         int innerWidth = width - side - end, innerHeight = height - 2 * vertical;
         if (strip) {
             // 横条先给文字留出最小净宽，再分配方形封面和按钮。
-            int textWidth = width < 120 ? 30 : clamp(width - 102, 26, 40);
+            int textWidth = width < 120 ? 30 : 44;
             int pair = (innerWidth - 2 * gap - textWidth) / 2;
             button = clamp(Math.min(height - 10, pair), 26, 44);
             cover = clamp(Math.min(height - 12, pair), 24, 60);
