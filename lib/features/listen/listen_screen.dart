@@ -83,7 +83,7 @@ class _ListenScreenState extends ConsumerState<ListenScreen> {
           );
         }),
         Positioned(
-            bottom: 16,
+            bottom: 16 + MediaQuery.paddingOf(context).bottom,
             left: 16,
             right: 16,
             child: StatusNotice(
@@ -303,7 +303,9 @@ class _NarrowLayout extends ConsumerWidget {
       },
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        // 悬浮导航时让内容滚过玻璃背景，同时确保最后一张卡片可完整滚出底栏。
+        padding: EdgeInsets.fromLTRB(
+            16, 12, 16, 12 + MediaQuery.paddingOf(context).bottom),
         children: [
           _TopBar(
             stationName: heading?.name ?? '东方音乐电台 THMR',
