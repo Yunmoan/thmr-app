@@ -22,6 +22,7 @@ import 'package:thmr_app/shared/widgets/status_notice.dart';
 import 'package:thmr_app/shared/widgets/thmr_panel.dart';
 import 'package:thmr_app/features/listen/widgets/bitrate_row.dart';
 import 'package:thmr_app/features/listen/widgets/vote_panel.dart';
+import 'package:thmr_app/features/listen/widgets/queue_strip.dart';
 
 const _curated = 'touhou-curated';
 
@@ -98,6 +99,41 @@ VoteStatus _vote(String id) => VoteStatus.fromJson({
     });
 
 void main() {
+  testWidgets('收听队列和状态提示可以完整显示在悬浮导航上方', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(375, 540));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    SharedPreferences.setMockInitialValues({});
+    final sources = _Sources();
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        channelCatalogProvider.overrideWith((ref) async => []),
+        radioApiProvider.overrideWithValue(_RadioApi()),
+        stationProvider.overrideWith((ref) => _DelayedStation(
+            Future.value(_status(appConfig.stationId, '当前曲目')))),
+        radioSourceProvider.overrideWith((ref) => sources),
+        playbackProvider.overrideWith((ref) => _IdlePlayback()),
+        voteEnabledProvider.overrideWith((ref) async => false),
+      ],
+      child: MaterialApp(
+        theme: ThemeData(extensions: [ThmrTokens.reimuLight]),
+        home: const Scaffold(
+          extendBody: true,
+          body: ListenScreen(),
+          bottomNavigationBar: SizedBox(height: 110),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).first, const Offset(0, -900));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.byType(QueueStrip)).bottom, lessThan(430));
+    sources.update(const RadioSourceState(testing: true));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(tester.getRect(find.byType(StatusNotice)).bottom, lessThan(430));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('title height settles smoothly to the original compact layout',
       (tester) async {
     tester.view.physicalSize = const Size(375, 960);

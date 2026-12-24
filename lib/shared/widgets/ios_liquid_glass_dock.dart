@@ -94,7 +94,9 @@ class _IosLiquidGlassDockState extends ConsumerState<IosLiquidGlassDock> {
     if (channel == null || _lastSynced == snapshot) return;
     _lastSynced = snapshot;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _channel != channel) return;
+      if (!mounted || _channel != channel || snapshot != _latestSnapshot) {
+        return;
+      }
       unawaited(_pushState(channel, snapshot));
     });
   }
@@ -116,7 +118,7 @@ class _IosLiquidGlassDockState extends ConsumerState<IosLiquidGlassDock> {
       showPlayer: widget.showPlayer,
       trackTitle: current?.title ?? '暂无播放',
       trackArtist: current?.artist ?? '等待下一首',
-      coverUrl: current?.coverUrl ?? '',
+      coverUrl: widget.showPlayer ? current?.coverUrl ?? '' : '',
       playing: playing,
       busy: busy,
       isDark: theme.brightness == Brightness.dark,
@@ -129,17 +131,37 @@ class _IosLiquidGlassDockState extends ConsumerState<IosLiquidGlassDock> {
         ? IosLiquidGlassDock.withPlayerHeight
         : IosLiquidGlassDock.navOnlyHeight;
 
-    // 避免在 Flutter 侧逐帧动画缩放 UiKitView 尺寸引发合成残影，进出动效交由原生 UIKit 弹簧驱动。
-    return SafeArea(
-      top: false,
-      child: SizedBox(
-        height: targetHeight,
-        child: UiKitView(
-          key: const ValueKey('ios-liquid-glass-dock'),
-          viewType: IosLiquidGlassDock.viewType,
-          creationParams: snapshot.toMap(),
-          creationParamsCodec: const StandardMessageCodec(),
-          onPlatformViewCreated: _onPlatformViewCreated,
+    // 原生视图始终贴底且尺寸固定。收起时只缩小 Flutter 占位和命中区域，
+    // 避免打断 UIKit 的退场动画或让标签栏随平台视图重新布局。
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            tokens.pageBg.withValues(alpha: 0),
+            tokens.pageBg.withValues(alpha: .32),
+            tokens.pageBg.withValues(alpha: .78),
+          ],
+          stops: const [0, .55, 1],
+        ),
+      ),
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: targetHeight,
+          child: OverflowBox(
+            alignment: Alignment.bottomCenter,
+            minHeight: IosLiquidGlassDock.withPlayerHeight,
+            maxHeight: IosLiquidGlassDock.withPlayerHeight,
+            child: UiKitView(
+              key: const ValueKey('ios-liquid-glass-dock'),
+              viewType: IosLiquidGlassDock.viewType,
+              creationParams: snapshot.toMap(),
+              creationParamsCodec: const StandardMessageCodec(),
+              onPlatformViewCreated: _onPlatformViewCreated,
+            ),
+          ),
         ),
       ),
     );

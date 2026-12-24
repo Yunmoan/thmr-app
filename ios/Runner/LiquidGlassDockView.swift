@@ -36,6 +36,7 @@ final class LiquidGlassDockPlatformView: NSObject, FlutterPlatformView, UITabBar
   private let channel: FlutterMethodChannel
 
   // 悬浮迷你播放条（独立于 UITabBar 上方，保留系统完整的光学边缘折射）
+  private let playerEffect: UIVisualEffect
   private let playerGlassView: UIVisualEffectView
   private let playerHitControl = UIControl()
   private let coverImageView = UIImageView()
@@ -86,11 +87,12 @@ final class LiquidGlassDockPlatformView: NSObject, FlutterPlatformView, UITabBar
     if #available(iOS 26.0, *) {
       let playerGlass = UIGlassEffect(style: .regular)
       playerGlass.isInteractive = true
-      self.playerGlassView = UIVisualEffectView(effect: playerGlass)
+      self.playerEffect = playerGlass
     } else {
-      self.playerGlassView = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial))
+      self.playerEffect = UIBlurEffect(style: .systemChromeMaterial)
     }
 
+    self.playerGlassView = UIVisualEffectView(effect: nil)
     super.init()
     setupViews()
     if let arguments {
@@ -135,6 +137,8 @@ final class LiquidGlassDockPlatformView: NSObject, FlutterPlatformView, UITabBar
       tabBar.leadingAnchor.constraint(equalTo: rootView.leadingAnchor),
       tabBar.trailingAnchor.constraint(equalTo: rootView.trailingAnchor),
       tabBar.bottomAnchor.constraint(equalTo: rootView.bottomAnchor),
+      // Flutter 已扣除系统安全区，为透镜和迷你播放条留出上沿空间。
+      tabBar.heightAnchor.constraint(equalToConstant: 68),
 
       playerGlassView.leadingAnchor.constraint(equalTo: rootView.leadingAnchor, constant: 16),
       playerGlassView.trailingAnchor.constraint(equalTo: rootView.trailingAnchor, constant: -16),
@@ -173,12 +177,15 @@ final class LiquidGlassDockPlatformView: NSObject, FlutterPlatformView, UITabBar
       playerGlassView.clipsToBounds = true
     }
     playerGlassView.isHidden = true
-    playerGlassView.alpha = 0
+    playerGlassView.contentView.alpha = 0
     rootView.addSubview(playerGlassView)
 
     // 用 UIControl 承接整条播放条点击与按压回弹手势，不遮挡右侧播放按钮。
     playerHitControl.translatesAutoresizingMaskIntoConstraints = false
     playerHitControl.backgroundColor = .clear
+    playerHitControl.isAccessibilityElement = true
+    playerHitControl.accessibilityTraits = .button
+    playerHitControl.accessibilityHint = "打开收听页"
     playerHitControl.addTarget(self, action: #selector(handlePlayerTouchDown), for: [.touchDown, .touchDragEnter])
     playerHitControl.addTarget(self, action: #selector(handlePlayerTouchUp), for: [.touchUpOutside, .touchCancel, .touchDragExit])
     playerHitControl.addTarget(self, action: #selector(handleOpenPlayer), for: .touchUpInside)
@@ -228,7 +235,7 @@ final class LiquidGlassDockPlatformView: NSObject, FlutterPlatformView, UITabBar
       config.contentInsets = .zero
       playButton.configuration = config
     } else {
-      playButton.layer.cornerRadius = 18
+      playButton.layer.cornerRadius = 22
       playButton.clipsToBounds = true
     }
     playButton.addTarget(self, action: #selector(handleTogglePlayback), for: .touchUpInside)
@@ -281,10 +288,10 @@ final class LiquidGlassDockPlatformView: NSObject, FlutterPlatformView, UITabBar
       infoRow.trailingAnchor.constraint(equalTo: playerHitControl.trailingAnchor, constant: -4),
       infoRow.centerYAnchor.constraint(equalTo: playerHitControl.centerYAnchor),
 
-      playButton.trailingAnchor.constraint(equalTo: playerGlassView.contentView.trailingAnchor, constant: -10),
+      playButton.trailingAnchor.constraint(equalTo: playerGlassView.contentView.trailingAnchor, constant: -6),
       playButton.centerYAnchor.constraint(equalTo: playerGlassView.contentView.centerYAnchor),
-      playButton.widthAnchor.constraint(equalToConstant: 36),
-      playButton.heightAnchor.constraint(equalToConstant: 36),
+      playButton.widthAnchor.constraint(equalToConstant: 44),
+      playButton.heightAnchor.constraint(equalToConstant: 44),
 
       busyIndicator.centerXAnchor.constraint(equalTo: playButton.centerXAnchor),
       busyIndicator.centerYAnchor.constraint(equalTo: playButton.centerYAnchor),
@@ -302,7 +309,7 @@ final class LiquidGlassDockPlatformView: NSObject, FlutterPlatformView, UITabBar
   // MARK: - 状态同步
 
   private func applyState(_ args: [String: Any], animated: Bool) {
-    if let dark = args["isDark"] as? Bool {
+    if let dark = args["isDark"] as? Bool, !animated || dark != isDark {
       isDark = dark
       rootView.overrideUserInterfaceStyle = dark ? .dark : .light
     }
@@ -313,12 +320,12 @@ final class LiquidGlassDockPlatformView: NSObject, FlutterPlatformView, UITabBar
       onAccentColor = uiColor(from: onAccentArgb)
     }
     if let labels = args["labels"] as? [String], labels.count == tabItems.count {
-      for (index, label) in labels.enumerated() {
+      for (index, label) in labels.enumerated() where tabItems[index].title != label {
         tabItems[index].title = label
       }
     }
 
-    tabBar.tintColor = accentColor
+    if tabBar.tintColor != accentColor { tabBar.tintColor = accentColor }
     titleLabel.textColor = .label
     artistLabel.textColor = .secondaryLabel
     busyIndicator.color = onAccentColor
@@ -336,55 +343,50 @@ final class LiquidGlassDockPlatformView: NSObject, FlutterPlatformView, UITabBar
     let busy = (args["busy"] as? Bool) ?? false
     let coverUrl = (args["coverUrl"] as? String) ?? ""
 
+    playerHitControl.accessibilityLabel = "\(title)，\(artist)"
     titleLabel.text = title
     artistLabel.text = artist
     updatePlayButton(playing: playing, busy: busy)
-    updateCover(urlString: coverUrl)
+    if showPlayer { updateCover(urlString: coverUrl) }
     setPlayerVisible(showPlayer, animated: animated)
   }
 
   private func setPlayerVisible(_ visible: Bool, animated: Bool) {
-    guard visible != isPlayerVisible || (!animated && playerGlassView.isHidden == visible) else {
-      return
-    }
+    guard visible != isPlayerVisible else { return }
     isPlayerVisible = visible
-
-    if !animated {
-      playerGlassView.isHidden = !visible
-      playerGlassView.alpha = visible ? 1 : 0
-      playerGlassView.transform = .identity
+    playerGlassView.isUserInteractionEnabled = visible
+    playerGlassView.accessibilityElementsHidden = !visible
+    let resting = CGAffineTransform(translationX: 0, y: 10).scaledBy(x: 0.97, y: 0.97)
+    let glass = playerGlassView
+    if glass.isHidden {
+      glass.transform = resting
+      glass.isHidden = false
+    }
+    // 保持玻璃外层不透明，分别过渡材质和内容，避免半透明合成时折射突然消失。
+    let changes = {
+      glass.effect = visible ? self.playerEffect : nil
+      glass.contentView.alpha = visible ? 1 : 0
+      glass.transform = visible ? .identity : resting
+    }
+    let finish = { (_: Bool) in
+      guard !self.isPlayerVisible else { return }
+      glass.isHidden = true
+      self.updateCover(urlString: "")
+    }
+    if !animated || UIAccessibility.isReduceMotionEnabled {
+      UIView.performWithoutAnimation(changes)
+      finish(true)
       return
     }
-
-    if visible {
-      playerGlassView.isHidden = false
-      playerGlassView.alpha = 0
-      playerGlassView.transform = CGAffineTransform(translationX: 0, y: 14).scaledBy(x: 0.94, y: 0.94)
-      UIView.animate(
-        withDuration: 0.42,
-        delay: 0,
-        usingSpringWithDamping: 0.78,
-        initialSpringVelocity: 0.5,
-        options: [.allowUserInteraction, .beginFromCurrentState]
-      ) {
-        self.playerGlassView.alpha = 1
-        self.playerGlassView.transform = .identity
-      }
-    } else {
-      UIView.animate(
-        withDuration: 0.24,
-        delay: 0,
-        options: [.curveEaseIn, .allowUserInteraction, .beginFromCurrentState]
-      ) {
-        self.playerGlassView.alpha = 0
-        self.playerGlassView.transform = CGAffineTransform(translationX: 0, y: 10).scaledBy(x: 0.95, y: 0.95)
-      } completion: { finished in
-        if finished && !self.isPlayerVisible {
-          self.playerGlassView.isHidden = true
-          self.playerGlassView.transform = .identity
-        }
-      }
-    }
+    UIView.animate(
+      withDuration: visible ? 0.36 : 0.22,
+      delay: 0,
+      usingSpringWithDamping: visible ? 0.86 : 1,
+      initialSpringVelocity: 0,
+      options: [.allowUserInteraction, .beginFromCurrentState],
+      animations: changes,
+      completion: finish
+    )
   }
 
   private func updatePlayButton(playing: Bool, busy: Bool) {
@@ -438,8 +440,14 @@ final class LiquidGlassDockPlatformView: NSObject, FlutterPlatformView, UITabBar
       Self.coverCache.setObject(image, forKey: urlString as NSString)
       DispatchQueue.main.async {
         guard let self, self.currentCoverUrl == urlString else { return }
-        self.coverImageView.image = image
-        self.coverPlaceholder.isHidden = true
+        UIView.transition(
+          with: self.coverImageView,
+          duration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.18,
+          options: [.transitionCrossDissolve, .beginFromCurrentState]
+        ) {
+          self.coverImageView.image = image
+          self.coverPlaceholder.isHidden = true
+        }
       }
     }
     coverTask = task
@@ -449,6 +457,7 @@ final class LiquidGlassDockPlatformView: NSObject, FlutterPlatformView, UITabBar
   // MARK: - 交互反馈
 
   @objc private func handlePlayerTouchDown() {
+    guard isPlayerVisible, !UIAccessibility.isReduceMotionEnabled else { return }
     UIView.animate(
       withDuration: 0.22,
       delay: 0,
@@ -461,6 +470,11 @@ final class LiquidGlassDockPlatformView: NSObject, FlutterPlatformView, UITabBar
   }
 
   @objc private func handlePlayerTouchUp() {
+    guard isPlayerVisible else { return }
+    if UIAccessibility.isReduceMotionEnabled {
+      playerGlassView.transform = .identity
+      return
+    }
     UIView.animate(
       withDuration: 0.36,
       delay: 0,

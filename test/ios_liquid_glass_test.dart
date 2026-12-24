@@ -115,8 +115,62 @@ void main() {
     expect(params['isDark'], isFalse);
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
-  testWidgets('ThmrMenuButton 在 iOS 26 启用时调用原生液态玻璃菜单并回传选择结果',
-      (tester) async {
+  testWidgets('切页时原生底栏固定贴底，收起播放条后原位置可点击', (tester) async {
+    final showPlayer = ValueNotifier(false);
+    addTearDown(showPlayer.dispose);
+    var tapped = false;
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        stationProvider.overrideWith((ref) => _StationStub()),
+        playbackProvider.overrideWith((ref) => _PlaybackStub()),
+      ],
+      child: MaterialApp(
+        theme: ThmrTheme.light(),
+        home: MediaQuery(
+          data: const MediaQueryData(padding: EdgeInsets.only(bottom: 34)),
+          child: Scaffold(
+            extendBody: true,
+            body: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => tapped = true,
+              child: const SizedBox.expand(),
+            ),
+            bottomNavigationBar: ValueListenableBuilder<bool>(
+              valueListenable: showPlayer,
+              builder: (_, visible, __) => IosLiquidGlassDock(
+                labels: const ['收听', '曲库', '收藏', '我的'],
+                selectedIndex: visible ? 1 : 0,
+                showPlayer: visible,
+                onSelectTab: (_) {},
+                onOpenPlayer: () {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.pump();
+    final dock = find.byType(IosLiquidGlassDock);
+    final platform = find.byType(UiKitView);
+    final frame = tester.getRect(platform);
+    final viewState = tester.state(platform);
+    expect(frame.bottom, tester.getRect(dock).bottom - 34);
+    for (final visible in [true, false, true, false]) {
+      showPlayer.value = visible;
+      await tester.pump();
+      expect(tester.state(platform), same(viewState));
+      expect(tester.getRect(platform), frame);
+      final height = visible
+          ? IosLiquidGlassDock.withPlayerHeight
+          : IosLiquidGlassDock.navOnlyHeight;
+      expect(tester.getSize(dock).height, height + 34);
+    }
+    await tester.tapAt(frame.topCenter + const Offset(0, 26));
+    expect(tapped, isTrue);
+    expect(tester.takeException(), isNull);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+  testWidgets('ThmrMenuButton 在 iOS 26 启用时调用原生液态玻璃菜单并回传选择结果', (tester) async {
     Map<Object?, Object?>? sentArgs;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(presentationChannel, (call) async {
