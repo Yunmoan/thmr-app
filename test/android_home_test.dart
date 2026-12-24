@@ -14,6 +14,7 @@ import 'package:thmr_app/core/state/auth_provider.dart';
 import 'package:thmr_app/core/state/radio_source_provider.dart';
 import 'package:thmr_app/core/state/station_provider.dart';
 import 'package:thmr_app/core/theme/thmr_theme.dart';
+import 'package:thmr_app/features/account/account_screen.dart';
 import 'package:thmr_app/features/shell/android_home.dart';
 
 class _Playback extends StateNotifier<PlaybackState>
@@ -243,6 +244,58 @@ void main() {
     expect(updates, hasLength(6));
     await tester.pumpWidget(const SizedBox());
   });
+
+  Future<void> showSettings(WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(ProviderScope(
+        child: MaterialApp(
+            theme: ThmrTheme.light(),
+            home: const Scaffold(body: AccountScreen()))));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('Android 设置直接请求添加，桌面拒绝或调用失败时显示手动步骤', (tester) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    var requests = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'pinWidget');
+      requests++;
+      if (requests == 3) throw PlatformException(code: 'unavailable');
+      return requests == 1;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await showSettings(tester);
+    final entry = find.text('添加桌面小组件');
+    await tester.scrollUntilVisible(entry, 200,
+        scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+    await tester.tap(entry);
+    await tester.pumpAndSettle();
+    expect(requests, 1);
+    expect(find.byType(AlertDialog), findsNothing);
+    await tester.tap(find.text('查看步骤'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('THMR · 正在放送'), findsOneWidget);
+    await tester.tap(find.text('知道了'));
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(entry);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('THMR · 正在放送'), findsOneWidget);
+      await tester.tap(find.text('知道了'));
+      await tester.pumpAndSettle();
+    }
+    expect(requests, 3);
+    await tester.pumpWidget(const SizedBox.shrink());
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets('iOS 设置不显示 Android 小组件入口', (tester) async {
+    await showSettings(tester);
+    await tester.scrollUntilVisible(find.text('播放与网络'), 150,
+        scrollable: find.byType(Scrollable).first);
+    expect(find.text('添加桌面小组件'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
   test('不接受未声明的桌面操作', () {
     for (final value in [null, 1, 'favorite', 'pause', 'play/other']) {

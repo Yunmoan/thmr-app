@@ -21,6 +21,18 @@ import java.util.Map;
 public final class PlayerWidget extends AppWidgetProvider {
     private static final int FLAGS = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
 
+    static boolean requestPin(Context context) {
+        if (Build.VERSION.SDK_INT < 26) return false;
+        AppWidgetManager manager = AppWidgetManager.getInstance(context);
+        try {
+            // 返回值只表示桌面接收了请求，是否添加由用户在系统弹窗中决定。
+            return manager != null && manager.isRequestPinAppWidgetSupported()
+                    && manager.requestPinAppWidget(new ComponentName(context, PlayerWidget.class), null, null);
+        } catch (IllegalStateException | SecurityException unavailable) {
+            return false;
+        }
+    }
+
     @Override
     public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
         for (int id : ids) render(context, manager, id, manager.getAppWidgetOptions(id));

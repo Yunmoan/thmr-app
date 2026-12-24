@@ -110,6 +110,15 @@ class AndroidHome with WidgetsBindingObserver {
   final WidgetRef ref;
   final VoidCallback onPlay;
   static const _channel = OptionalMethodChannel('thmr/home');
+
+  static Future<bool> requestPinWidget() async {
+    try {
+      return await _channel.invokeMethod<bool>('pinWidget') ?? false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
   bool _disposed = false;
   bool _connected = false;
   bool _writing = false;

@@ -53,6 +53,7 @@ public final class HomeBridge implements FlutterPlugin {
         channel = new MethodChannel(binding.getBinaryMessenger(), "thmr/home");
         channel.setMethodCallHandler((call, result) -> {
             switch (call.method) {
+                case "pinWidget" -> result.success(PlayerWidget.requestPin(context));
                 case "ready" -> {
                     ready = true;
                     result.success(pending == null ? "" : pending);
