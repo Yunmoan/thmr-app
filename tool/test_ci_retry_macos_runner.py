@@ -161,7 +161,7 @@ class RetryMacosRunnerTests(unittest.TestCase):
         ok_pr, _ = retry_tool.is_run_still_current(
             pr_run,
             open_pr_shas={'new_sha'},
-            get_branch_sha=lambda _: None,
+            get_ref_sha=lambda _: None,
         )
         self.assertFalse(ok_pr)
 
@@ -169,9 +169,32 @@ class RetryMacosRunnerTests(unittest.TestCase):
         ok_push, _ = retry_tool.is_run_still_current(
             push_run,
             open_pr_shas=None,
-            get_branch_sha=lambda _: 'new_main',
+            get_ref_sha=lambda _: 'new_main',
         )
         self.assertFalse(ok_push)
+
+    def test_rerun_does_not_extend_the_age_window(self) -> None:
+        run = _make_run(
+            run_attempt=2,
+            created_at=(self.now - timedelta(hours=25)).isoformat(),
+            updated_at=self.now.isoformat(),
+        )
+        ok, _ = retry_tool.evaluate_run_for_retry(
+            run, [_make_job()], {}, now=self.now, max_attempts=10, max_age_hours=24
+        )
+        self.assertFalse(ok)
+
+    def test_push_requires_a_matching_branch_or_release_tag(self) -> None:
+        for name, target in [('main', 'refs/heads/main'), ('v0.2.3', 'refs/tags/v0.2.3')]:
+            for current in ['original', 'changed', None]:
+                with self.subTest(name=name, current=current):
+                    run = _make_run(event='push', head_branch=name, head_sha='original')
+                    ok, _ = retry_tool.is_run_still_current(
+                        run,
+                        open_pr_shas=None,
+                        get_ref_sha=lambda ref: current if ref == target else None,
+                    )
+                    self.assertEqual(ok, current == 'original')
 
     def test_retries_when_hosted_runner_lost_communication(self) -> None:
         run = _make_run()

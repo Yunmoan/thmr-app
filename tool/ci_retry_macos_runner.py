@@ -18,6 +18,7 @@ import sys
 from collections.abc import Callable, Iterable
 from datetime import datetime, timedelta, timezone
 from typing import Any
+from urllib.parse import quote
 
 TARGET_WORKFLOW_NAMES = frozenset({'Build Clients', 'Build iOS'})
 TARGET_WORKFLOW_FILES = ('build.yml', 'ios.yml')
@@ -120,7 +121,8 @@ def evaluate_run_for_retry(
     if attempt >= max_attempts:
         return False, f'已达到最大自动重试次数 ({attempt}/{max_attempts})'
 
-    timestamp_raw = run.get('updated_at') or run.get('created_at')
+    # 重跑也会刷新 updated_at，时间窗口应从首次创建开始计算。
+    timestamp_raw = run.get('created_at') or run.get('updated_at')
     if not timestamp_raw:
         return False, '缺少运行时间戳'
     age = now - parse_iso8601(timestamp_raw)
@@ -196,12 +198,14 @@ class GitHubClient:
             if isinstance(pr, dict) and pr.get('head', {}).get('sha')
         }
 
-    def get_branch_head_sha(self, branch: str) -> str | None:
+    def get_ref_sha(self, ref: str) -> str | None:
         try:
-            ref = self.get_json(f'repos/{self.repo}/git/ref/heads/{branch}')
+            # commits 接口会把附注标签解析为目标提交。
+            encoded = quote(ref, safe='')
+            commit = self.get_json(f'repos/{self.repo}/commits/{encoded}')
         except subprocess.CalledProcessError:
             return None
-        return ref.get('object', {}).get('sha')
+        return commit.get('sha')
 
     def rerun_failed_jobs(self, run_id: int) -> None:
         self.post(f'repos/{self.repo}/actions/runs/{run_id}/rerun-failed-jobs')
@@ -211,7 +215,7 @@ def is_run_still_current(
     run: dict[str, Any],
     *,
     open_pr_shas: set[str] | None,
-    get_branch_sha: Callable[[str], str | None],
+    get_ref_sha: Callable[[str], str | None],
     latest_run_id_for_key: dict[tuple[str, str, str], int] | None = None,
 ) -> tuple[bool, str]:
     """确认工作流对应的提交未被更新的提交取代，避免重跑过时任务。"""
@@ -227,10 +231,16 @@ def is_run_still_current(
         return True, '对应 PR 仍处于打开状态且为最新提交'
 
     if event == 'push':
-        if head_branch and not head_branch.startswith('v'):
-            branch_sha = get_branch_sha(head_branch)
-            if branch_sha and branch_sha != head_sha:
-                return False, f'分支 {head_branch} 已推进至 {branch_sha[:7]}'
+        if not head_branch or not head_sha:
+            return False, '缺少推送目标或提交'
+        # 两个构建工作流只接收 main 分支与 v 开头的发布标签推送。
+        kind = 'tags' if head_branch.startswith('v') else 'heads'
+        ref = f'refs/{kind}/{head_branch}'
+        current_sha = get_ref_sha(ref)
+        if not current_sha:
+            return False, f'无法确认 {ref} 的当前提交'
+        if current_sha != head_sha:
+            return False, f'{ref} 已指向 {current_sha[:7]}'
         return True, '推送提交仍为当前目标'
 
     if latest_run_id_for_key is not None:
@@ -270,12 +280,12 @@ def process_runs(
 
     needs_pr_check = any(run.get('event') == 'pull_request' for run in runs)
     open_pr_shas = client.list_open_pr_head_shas() if needs_pr_check else None
-    branch_sha_cache: dict[str, str | None] = {}
+    ref_sha_cache: dict[str, str | None] = {}
 
-    def cached_branch_sha(branch: str) -> str | None:
-        if branch not in branch_sha_cache:
-            branch_sha_cache[branch] = client.get_branch_head_sha(branch)
-        return branch_sha_cache[branch]
+    def cached_ref_sha(ref: str) -> str | None:
+        if ref not in ref_sha_cache:
+            ref_sha_cache[ref] = client.get_ref_sha(ref)
+        return ref_sha_cache[ref]
 
     retried = 0
     for run in runs:
@@ -292,7 +302,7 @@ def process_runs(
         current_ok, current_reason = is_run_still_current(
             run,
             open_pr_shas=open_pr_shas,
-            get_branch_sha=cached_branch_sha,
+            get_ref_sha=cached_ref_sha,
             latest_run_id_for_key=latest_run_id_for_key,
         )
         if not current_ok:
