@@ -1,9 +1,12 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thmr_app/core/input/app_commands.dart';
 import 'package:thmr_app/core/player/playback_controller.dart';
+import 'package:thmr_app/core/theme/thmr_theme.dart';
 import 'package:thmr_app/features/shell/android_home.dart';
 
 class _Host extends ConsumerStatefulWidget {
@@ -38,6 +41,7 @@ void main() {
   const channel = MethodChannel('thmr/home');
   const codec = StandardMethodCodec();
   const HomeSnapshot snapshot = (
+    theme: 'theme-data',
     key: 'main/123/456',
     title: '测试曲目',
     artist: '测试作者',
@@ -48,6 +52,25 @@ void main() {
     liked: false,
     signedIn: false,
   );
+
+  test('桌面复用每个角色的立绘、纸面渐变和明暗配色', () {
+    for (final accent in AccentTheme.values) {
+      for (final mode in ThemeMode.values) {
+        final theme = jsonDecode(homeTheme(accent, mode));
+        expect(theme['mode'], mode.name);
+        for (final brightness in Brightness.values) {
+          final tokens = ThmrTheme.tokens(accent, brightness);
+          final palette = theme[brightness.name];
+          expect(theme['art'], tokens.illustration);
+          expect(palette['paper'], tokens.pageBg.toARGB32());
+          expect(palette['accent'], tokens.accent.toARGB32());
+          expect(palette['wash'],
+              tokens.pageGradient.colors.map((c) => c.toARGB32()));
+          expect(palette['wash'], hasLength(3));
+        }
+      }
+    }
+  });
 
   testWidgets('冷启动只执行一次收听，热启动切页不触发播放，桌面不接收封面地址', (tester) async {
     final messenger = tester.binding.defaultBinaryMessenger;
@@ -67,6 +90,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(played, 1);
     expect(publications.single['title'], snapshot.title);
+    expect(publications.single['theme'], snapshot.theme);
     expect(publications.single.toString(), isNot(contains('private')));
     final container =
         ProviderScope.containerOf(tester.element(find.byType(_Host)));

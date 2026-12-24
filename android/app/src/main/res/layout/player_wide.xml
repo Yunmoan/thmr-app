@@ -1,32 +1,29 @@
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/card" android:layout_width="match_parent" android:layout_height="match_parent"
-    android:orientation="horizontal" android:gravity="center_vertical"
-    android:padding="10dp" android:background="@drawable/widget_surface">
-    <ImageView android:id="@+id/artwork" android:layout_width="88dp"
-        android:layout_height="88dp" android:layout_marginEnd="8dp"
-        android:scaleType="centerCrop" android:background="@drawable/widget_cover"
-        android:clipToOutline="true" android:src="@mipmap/ic_launcher" android:contentDescription="收听"/>
-    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-        android:orientation="vertical" android:layout_marginEnd="4dp">
-        <TextView android:id="@+id/station" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false"
-            android:text="THMR" android:textSize="11sp" android:textColor="@color/home_accent" android:textStyle="bold" android:layout_marginBottom="3dp"/>
-        <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false"
-            android:text="东方音乐电台" android:textSize="17sp" android:textColor="@color/home_ink" android:textStyle="bold"/>
-        <TextView android:id="@+id/artist" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false"
-            android:text="THMR" android:textSize="12sp" android:textColor="@color/home_muted" android:layout_marginTop="2dp"/>
-        <LinearLayout android:layout_width="match_parent" android:layout_height="40dp"
-            android:orientation="horizontal" android:gravity="center_vertical">
-            <TextView android:id="@+id/status" android:layout_width="0dp" android:layout_height="wrap_content"
-            android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false"
-            android:text="待收听" android:textSize="11sp" android:textColor="@color/home_accent" android:layout_weight="1" android:textStyle="bold"/>
-            <ImageView android:id="@+id/favorite" android:layout_width="36dp" android:layout_height="40dp"
-                android:src="@drawable/home_unlike" android:contentDescription="收藏" android:padding="7dp"/>
-            <ImageView android:id="@+id/toggle" android:layout_width="40dp" android:layout_height="40dp"
-            android:background="@drawable/widget_disc" android:padding="8dp" android:tint="#FFFFFF"
-            android:contentDescription="@string/home_play" android:src="@drawable/home_play"/>
+    android:background="@drawable/widget_surface" android:clipToOutline="true">
+    <ImageView android:id="@+id/wallpaper" android:layout_width="match_parent"
+        android:layout_height="match_parent" android:scaleType="fitXY"
+        android:importantForAccessibility="no"/>
+    <LinearLayout android:id="@+id/content" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:orientation="horizontal" android:gravity="center_vertical" android:padding="10dp">
+        <ImageView android:id="@+id/artwork" android:layout_width="88dp" android:layout_height="88dp"
+            android:scaleType="centerCrop" android:background="@drawable/widget_cover"
+            android:clipToOutline="true" android:src="@mipmap/ic_launcher" android:contentDescription="收听"/>
+        <LinearLayout android:id="@+id/info" android:layout_width="0dp" android:layout_weight="1"
+            android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="vertical">
+            <TextView android:id="@+id/station" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false"
+                android:text="THMR" android:textSize="11sp" android:textColor="@color/home_accent" android:textStyle="bold"/>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="0dp"
+                android:layout_weight="1" android:gravity="center_vertical" android:orientation="vertical">
+                <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false"
+                    android:text="东方音乐电台" android:textSize="15sp" android:textColor="@color/home_ink" android:textStyle="bold"/>
+                <TextView android:id="@+id/artist" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false"
+                    android:text="点击收听直播" android:textSize="12sp" android:textColor="@color/home_muted" android:layout_marginTop="2dp"/>
+            </LinearLayout>
+            <include layout="@layout/player_controls"/>
         </LinearLayout>
     </LinearLayout>
-</LinearLayout>
+</FrameLayout>

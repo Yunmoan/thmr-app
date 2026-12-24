@@ -41,29 +41,12 @@ public final class HomeWidgetSmoke extends Instrumentation {
                 }
             }
             var providers = AppWidgetManager.getInstance(context).getInstalledProviders();
-            for (Class<?> type : new Class<?>[]{PlayerWidget.class, IconWidget.class}) {
-                if (providers.stream().noneMatch(info -> new ComponentName(context, type).equals(info.provider))) {
-                    throw new IllegalStateException("组件未注册 " + type.getName());
-                }
+            if (providers.stream().noneMatch(info ->
+                    new ComponentName(context, PlayerWidget.class).equals(info.provider))) {
+                throw new IllegalStateException("播放组件未注册");
             }
-            Bitmap sheet = Bitmap.createBitmap(1080, 1230, Bitmap.Config.ARGB_8888);
-            Canvas canvas = new Canvas(sheet);
-            canvas.drawColor(0xffddd4d9);
-            runOnMainSync(() -> {
-                Map<String, Object> state = new HashMap<>();
-                state.put("station", "东方音乐电台");
-                state.put("phase", "online");
-                state.put("title", "少女綺想曲 ～ Dream Battle");
-                state.put("artist", "上海アリス幻樂団");
-                state.put("liked", true);
-                Bitmap cover = IconWidget.draw(IconWidget.load(context, 1), false, 224, 224, 100, 0, 100);
-                draw(context, canvas, 40, 40, 156, 64, state, cover);
-                draw(context, canvas, 560, 40, 150, 150, state, cover);
-                draw(context, canvas, 40, 275, 156, 150, new HashMap<>(), null);
-                draw(context, canvas, 40, 775, 330, 134, state, cover);
-                canvas.drawBitmap(IconWidget.draw(IconWidget.load(context, 0), true, 258, 150, 78, 1, 100), 564, 552, null);
-                canvas.drawBitmap(IconWidget.draw(IconWidget.load(context, 2), false, 150, 150, 100, 0, 100), 855, 552, null);
-            });
+            Bitmap sheet = Bitmap.createBitmap(1080, 2382, Bitmap.Config.ARGB_8888);
+            runOnMainSync(() -> drawSheet(context, sheet));
             try (FileOutputStream file = new FileOutputStream(new File(context.getCacheDir(), "home-preview.png"))) {
                 sheet.compress(Bitmap.CompressFormat.PNG, 100, file);
             }
@@ -75,7 +58,30 @@ public final class HomeWidgetSmoke extends Instrumentation {
         }
     }
 
-    private void draw(Context context, Canvas canvas, int x, int y, int width, int height,
+    static void drawSheet(Context context, Bitmap sheet) {
+        Canvas canvas = new Canvas(sheet);
+        canvas.drawColor(0xffddd4d9);
+        Map<String, Object> state = new HashMap<>();
+        state.put("station", "东方综合频道");
+        state.put("phase", "online");
+        state.put("title", "枯山水");
+        state.put("artist", "イワクラコマキ");
+        state.put("liked", true);
+        Bitmap cover = android.graphics.BitmapFactory.decodeResource(
+                context.getResources(), R.drawable.ic_launcher_foreground);
+        draw(context, canvas, 36, 36, 336, 62, state, cover);
+        draw(context, canvas, 36, 252, 150, 60, state, cover);
+        draw(context, canvas, 36, 462, 150, 150, state, cover);
+        draw(context, canvas, 594, 252, 150, 220, state, cover);
+        draw(context, canvas, 36, 942, 336, 148, state, cover);
+        state.put("title", "少女綺想曲 ～ Dream Battle");
+        draw(context, canvas, 36, 1416, 150, 310, state, cover);
+        draw(context, canvas, 519, 1416, 175, 150, state, cover);
+        draw(context, canvas, 519, 1896, 100, 54, state, cover);
+        draw(context, canvas, 519, 2088, 100, 62, new HashMap<>(), null);
+    }
+
+    private static void draw(Context context, Canvas canvas, int x, int y, int width, int height,
                       Map<String, Object> state, Bitmap cover) {
         RemoteViews views = PlayerWidget.createView(context, width, height, state, cover);
         View card = views.apply(context, new FrameLayout(context));
@@ -84,9 +90,20 @@ public final class HomeWidgetSmoke extends Instrumentation {
         card.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
         card.layout(0, 0, w, h);
+        View image = card.findViewById(R.id.artwork);
+        View play = card.findViewById(R.id.toggle);
+        if (image.getWidth() != image.getHeight() || image.getWidth() <= 0 ||
+                play.getWidth() <= 0 || card.findViewById(R.id.title).getWidth() <= 0) {
+            throw new IllegalStateException("组件布局异常 " + width + "×" + height);
+        }
         canvas.save();
         canvas.translate(x, y);
         canvas.scale(3f / density, 3f / density);
+        // 软件画布不会应用启动器的外轮廓裁剪。
+        android.graphics.Path outline = new android.graphics.Path();
+        float radius = density * 22;
+        outline.addRoundRect(0, 0, w, h, radius, radius, android.graphics.Path.Direction.CW);
+        canvas.clipPath(outline);
         card.draw(canvas);
         canvas.restore();
     }

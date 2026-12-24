@@ -7,7 +7,12 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
+import android.os.Build;
 import android.os.Bundle;
+import android.util.SizeF;
+import android.util.TypedValue;
+import java.util.LinkedHashMap;
+import java.util.List;
 import android.view.View;
 import android.widget.RemoteViews;
 import java.util.Map;
@@ -59,47 +64,104 @@ public final class PlayerWidget extends AppWidgetProvider {
     }
 
     static void render(Context context, AppWidgetManager manager, int id, Bundle options) {
-        int width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 150);
-        int height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 150);
-        if (context.getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) {
-            width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, width);
-            height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, height);
+        Map<String, Object> state = HomeBridge.snapshot();
+        Bitmap cover = HomeBridge.artwork();
+        if (Build.VERSION.SDK_INT >= 31) {
+            List<SizeF> sizes = options.getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES);
+            // 多个方向使用各自真实的宽高，不把不同方向的最小宽和最大高拼起来。
+            if (sizes != null && !sizes.isEmpty() && sizes.size() <= 4) {
+                Map<SizeF, RemoteViews> layouts = new LinkedHashMap<>();
+                for (SizeF size : sizes) {
+                    if (size.getWidth() <= 0 || size.getHeight() <= 0) continue;
+                    layouts.put(size, createView(context, Math.round(size.getWidth()),
+                            Math.round(size.getHeight()), state, cover));
+                }
+                if (!layouts.isEmpty()) {
+                    manager.updateAppWidget(id, new RemoteViews(layouts));
+                    return;
+                }
+            }
         }
-        manager.updateAppWidget(id, createView(context, width, height, HomeBridge.snapshot(), HomeBridge.artwork()));
+        boolean landscape = context.getResources().getConfiguration().orientation
+                == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+        int width = options.getInt(landscape ? AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH
+                : AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 150);
+        int height = options.getInt(landscape ? AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT
+                : AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 150);
+        manager.updateAppWidget(id, createView(context, width, height, state, cover));
+    }
+
+    private static void square(RemoteViews view, int id, int side) {
+        // 老系统保留 XML 中的固定方形尺寸。
+        if (Build.VERSION.SDK_INT >= 31) {
+            view.setViewLayoutWidth(id, side, TypedValue.COMPLEX_UNIT_DIP);
+            view.setViewLayoutHeight(id, side, TypedValue.COMPLEX_UNIT_DIP);
+        }
     }
 
     static RemoteViews createView(Context context, int width, int height, Map<String, Object> state, Bitmap cover) {
-        boolean mini = height < 128;
-        boolean wide = !mini && width >= 250;
+        width = Math.max(100, width);
+        height = Math.max(40, height);
+        WidgetLayout layout = new WidgetLayout(width, height, context.getResources().getConfiguration().fontScale);
+        WidgetTheme theme = WidgetTheme.get(context);
         RemoteViews view = new RemoteViews(context.getPackageName(),
-                mini ? R.layout.player_mini : wide ? R.layout.player_wide : R.layout.player_square);
+                layout.strip ? R.layout.player_mini : layout.wide ? R.layout.player_wide : R.layout.player_square);
+        float density = context.getResources().getDisplayMetrics().density;
+        int vertical = Math.round(layout.vertical * density);
+        view.setViewPadding(R.id.content, Math.round(layout.side * density), vertical,
+                Math.round(layout.end * density), vertical);
+        int gap = Math.round(layout.gap * density);
+        view.setViewPadding(R.id.info, layout.strip || layout.wide ? gap : 0, 0, layout.strip ? gap : 0, 0);
+        square(view, R.id.artwork, layout.cover);
+        square(view, R.id.toggle, layout.button);
+        view.setImageViewBitmap(R.id.wallpaper, theme.background(context, width, height, layout));
+        view.setTextColor(R.id.title, theme.ink);
+        view.setTextColor(R.id.status, theme.muted);
+        view.setTextViewTextSize(R.id.title, TypedValue.COMPLEX_UNIT_SP, layout.titleSize);
+        if (Build.VERSION.SDK_INT >= 31) view.setInt(R.id.title, "setMaxLines", layout.titleLines);
         String phase = text(state, "phase", "idle");
+        boolean shortLabel = width < 130;
         String label = switch (phase) {
-            case "online" -> "● 直播";
-            case "connecting" -> "连接中";
-            case "buffering" -> "缓冲中";
-            case "reconnecting" -> "重连中";
-            default -> Boolean.TRUE.equals(state.get("paused")) ? "已暂停" : "待收听";
+            case "online" -> shortLabel ? "直播" : "● 直播";
+            case "connecting" -> shortLabel ? "连接" : "连接中";
+            case "buffering" -> shortLabel ? "缓冲" : "缓冲中";
+            case "reconnecting" -> shortLabel ? "重连" : "重连中";
+            default -> Boolean.TRUE.equals(state.get("paused"))
+                    ? (shortLabel ? "暂停" : "已暂停") : (shortLabel ? "待机" : "待收听");
         };
-        String station = text(state, "station", "THMR");
-        view.setTextViewText(R.id.status, label);
-        view.setTextViewText(R.id.title, text(state, "title", "东方音乐电台"));
-        if (!mini) view.setTextViewText(R.id.station, station);
-        if (!mini) {
-            view.setTextViewText(R.id.artist, text(state, "artist", "点击收听直播"));
+        String artist = text(state, "artist", "");
+        view.setTextViewText(R.id.status, layout.strip && width >= 212 && !artist.isEmpty()
+                ? label + " · " + artist : label);
+        view.setTextViewText(R.id.title, text(state, "title", width < 145 ? "THMR" : "东方音乐电台"));
+        if (layout.strip) {
+            float fontScale = context.getResources().getConfiguration().fontScale;
+            boolean twoLines = height >= (layout.titleSize + 10) * 1.35f * fontScale + 4;
+            view.setViewVisibility(R.id.status, twoLines ? View.VISIBLE : View.GONE);
+        }
+        if (layout.wide) {
+            view.setViewVisibility(R.id.station, layout.station ? View.VISIBLE : View.GONE);
+            view.setTextViewText(R.id.station, text(state, "station", "THMR"));
+            view.setTextColor(R.id.station, theme.muted);
+        }
+        if (!layout.strip) {
+            view.setTextViewText(R.id.artist, artist.isEmpty() ? "点击收听直播" : artist);
+            view.setViewVisibility(R.id.artist, layout.showArtist ? View.VISIBLE : View.GONE);
+            view.setTextColor(R.id.artist, theme.muted);
             boolean liked = Boolean.TRUE.equals(state.get("liked"));
             boolean signedIn = Boolean.TRUE.equals(state.get("signedIn"));
-            view.setImageViewResource(R.id.favorite, liked ? R.drawable.home_like : R.drawable.home_unlike);
+            view.setViewVisibility(R.id.favorite, layout.showFavorite ? View.VISIBLE : View.GONE);
+            square(view, R.id.favorite, layout.button);
+            view.setImageViewBitmap(R.id.favorite, theme.button(context,
+                    liked ? R.drawable.home_like : R.drawable.home_unlike, false));
             view.setContentDescription(R.id.favorite, !signedIn ? "我的收藏" : liked ? "取消收藏" : "收藏");
             view.setOnClickPendingIntent(R.id.favorite, signedIn && !text(state, "title", "").isEmpty()
                     ? command(context, "favorite", text(state, "key", "")) : open(context, "collections"));
-        } else {
-            view.setViewVisibility(R.id.artwork, width < 175 ? View.GONE : View.VISIBLE);
         }
         if (cover != null) view.setImageViewBitmap(R.id.artwork, cover);
         else view.setImageViewResource(R.id.artwork, R.mipmap.ic_launcher);
         boolean pause = !"idle".equals(phase) && !"reconnecting".equals(phase);
-        view.setImageViewResource(R.id.toggle, pause ? R.drawable.home_pause : R.drawable.home_play);
+        view.setImageViewBitmap(R.id.toggle, theme.button(context,
+                pause ? R.drawable.home_pause : R.drawable.home_play, true));
         view.setContentDescription(R.id.toggle, pause ? "暂停" : "立即收听");
         view.setOnClickPendingIntent(R.id.card, open(context, "listen"));
         view.setOnClickPendingIntent(R.id.toggle, state.isEmpty() ? open(context, "play")

@@ -67,6 +67,7 @@ public final class HomeBridge implements FlutterPlugin {
                 case "publish" -> {
                     Map<String, Object> next = call.arguments();
                     if (!java.util.Objects.equals(state.get("key"), next.get("key"))) cover = null;
+                    WidgetTheme.save(context, call.argument("theme"));
                     state = next;
                     boolean visible = PlayerWidget.refresh(context);
                     result.success(visible && cover == null);

@@ -55,18 +55,6 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/player_widget"/>
         </receiver>
-        <receiver android:name=".IconWidget" android:label="@string/icon_widget" android:exported="false">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
-            </intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/icon_widget"/>
-        </receiver>
-        <activity android:name=".IconSettingsActivity" android:exported="true"
-            android:theme="@android:style/Theme.Material.Light.Dialog.NoActionBar">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/>
-            </intent-filter>
-        </activity>
         <!-- 声明使用 Flutter Android embedding v2，供 Flutter 工具识别并生成插件注册代码。 -->
         <meta-data
             android:name="flutterEmbedding"

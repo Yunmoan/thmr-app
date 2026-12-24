@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -12,7 +13,9 @@ import '../../core/player/playback_controller.dart';
 import '../../core/state/app_providers.dart';
 import '../../core/state/auth_provider.dart';
 import '../../core/state/radio_source_provider.dart';
+import '../../core/state/settings_provider.dart';
 import '../../core/state/station_provider.dart';
+import '../../core/theme/thmr_theme.dart';
 import '../listen/widgets/now_playing_panel.dart' show toggleCurrentFavorite;
 
 enum HomeAction {
@@ -30,6 +33,7 @@ enum HomeAction {
 }
 
 typedef HomeSnapshot = ({
+  String theme,
   String key,
   String station,
   String title,
@@ -39,6 +43,35 @@ typedef HomeSnapshot = ({
   bool paused,
   bool liked,
   bool signedIn,
+});
+
+/// 只在偏好变化时生成一次。桌面可以在应用进程退出后按系统明暗选择调色板。
+String homeTheme(AccentTheme accent, ThemeMode mode) {
+  final light = ThmrTheme.tokens(accent, Brightness.light);
+  return jsonEncode({
+    'mode': mode.name,
+    'art': light.illustration,
+    for (final brightness in Brightness.values)
+      brightness.name: _homePalette(accent, brightness),
+  });
+}
+
+Map<String, Object> _homePalette(AccentTheme accent, Brightness brightness) {
+  final t = ThmrTheme.tokens(accent, brightness);
+  return {
+    'paper': t.pageBg.toARGB32(),
+    'wash': t.pageGradient.colors.map((color) => color.toARGB32()).toList(),
+    'ink': t.ink.toARGB32(),
+    'muted': t.mutedInk.toARGB32(),
+    'accent': t.accent.toARGB32(),
+    'onAccent': t.onAccent.toARGB32(),
+  };
+}
+
+final _homeThemeProvider = Provider<String>((ref) {
+  final (accent, mode) =
+      ref.watch(settingsProvider.select((s) => (s.accentTheme, s.themeMode)));
+  return homeTheme(accent, mode);
 });
 
 final homeSnapshotProvider = Provider<HomeSnapshot>((ref) {
@@ -53,6 +86,7 @@ final homeSnapshotProvider = Provider<HomeSnapshot>((ref) {
   final (phase, paused) =
       ref.watch(playbackProvider.select((s) => (s.phase, s.userPaused)));
   return (
+    theme: ref.watch(_homeThemeProvider),
     // 切换账号或封面时使旧按钮和缩略图失效，不向桌面发送原始地址和用户标识。
     key: Object.hash(
             station?.id, track?.trackId, track?.startedAtMs, artwork, account)
@@ -69,7 +103,7 @@ final homeSnapshotProvider = Provider<HomeSnapshot>((ref) {
 });
 
 /// 桌面仅接收文字和缩略图，不把电台地址、访问密钥或账号传给启动器。
-class AndroidHome {
+class AndroidHome with WidgetsBindingObserver {
   AndroidHome(this.ref, this.onPlay);
   final WidgetRef ref;
   final VoidCallback onPlay;
@@ -80,6 +114,7 @@ class AndroidHome {
   int _revision = 0;
 
   Future<void> start() async {
+    WidgetsBinding.instance.addObserver(this);
     _channel.setMethodCallHandler(_handle);
     ref.listenManual(
         homeSnapshotProvider, (_, next) => unawaited(_publish(next)),
@@ -138,6 +173,7 @@ class AndroidHome {
   Future<void> _publish(HomeSnapshot snapshot) async {
     final revision = ++_revision;
     final wantsCover = await _channel.invokeMethod<bool>('publish', {
+      'theme': snapshot.theme,
       'key': snapshot.key,
       'station': snapshot.station,
       'title': snapshot.title,
@@ -183,7 +219,16 @@ class AndroidHome {
     }
   }
 
+  @override
+  void didChangePlatformBrightness() {
+    if (!_disposed &&
+        ref.read(settingsProvider).themeMode == ThemeMode.system) {
+      unawaited(_publish(ref.read(homeSnapshotProvider)));
+    }
+  }
+
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _disposed = true;
     _channel.setMethodCallHandler(null);
   }
