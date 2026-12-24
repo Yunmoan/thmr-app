@@ -56,6 +56,8 @@ class Windows:
             raise RuntimeError('Xvfb display could not be opened')
         self.x.XDefaultRootWindow.argtypes = [ctypes.c_void_p]
         self.x.XDefaultRootWindow.restype = ctypes.c_ulong
+        self.x.XGrabServer.argtypes = [ctypes.c_void_p]
+        self.x.XUngrabServer.argtypes = [ctypes.c_void_p]
         self.x.XQueryTree.argtypes = [ctypes.c_void_p, ctypes.c_ulong,
             ctypes.POINTER(ctypes.c_ulong), ctypes.POINTER(ctypes.c_ulong),
             ctypes.POINTER(ctypes.POINTER(ctypes.c_ulong)), ctypes.POINTER(ctypes.c_uint)]
@@ -71,6 +73,16 @@ class Windows:
         self.last_windows = []
 
     def find(self):
+        # GTK 可能在列举窗口后、读取属性前销毁临时窗口，触发 Xlib 的致命 BadWindow。
+        # 仅在隔离的 Xvfb 中短暂锁定窗口树，轮询等待和 D-Bus 操作均在解锁后进行。
+        self.x.XGrabServer(self.display)
+        try:
+            return self._find_in_tree()
+        finally:
+            self.x.XUngrabServer(self.display)
+            self.x.XFlush(self.display)
+
+    def _find_in_tree(self):
         root, parent = ctypes.c_ulong(), ctypes.c_ulong()
         children, count = ctypes.POINTER(ctypes.c_ulong)(), ctypes.c_uint()
         self.x.XQueryTree(self.display, self.x.XDefaultRootWindow(self.display),
