@@ -116,9 +116,22 @@ class AndroidHome with WidgetsBindingObserver {
   Future<void> start() async {
     WidgetsBinding.instance.addObserver(this);
     _channel.setMethodCallHandler(_handle);
-    ref.listenManual(
+    final snapshots = ref.listenManual(
         homeSnapshotProvider, (_, next) => unawaited(_publish(next)),
         fireImmediately: true);
+
+    // 退到桌面后 Flutter 可能不再构建界面帧，派生的快照会一直等到应用回前台。
+    // 在源状态通知完成后主动读取快照，仍由上面的订阅去重并统一推送。
+    void flushSnapshot() {
+      scheduleMicrotask(() {
+        if (!_disposed) snapshots.read();
+      });
+    }
+
+    ref.listenManual(playbackProvider.select((s) => (s.phase, s.userPaused)),
+        (_, __) => flushSnapshot());
+    ref.listenManual(stationProvider.select((s) => s.trackGeneration),
+        (_, __) => flushSnapshot());
     await _ready();
   }
 
