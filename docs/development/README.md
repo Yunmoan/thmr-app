@@ -12,7 +12,7 @@ flutter devices
 flutter run -d DEVICE_ID
 ```
 
-桌面设备 ID 为 `windows`、`macos` 或 `linux`。在对应操作系统上构建。Windows 平台需要 Visual Studio 的「使用 C++ 的桌面开发」工作负载和 C++ ATL 组件，macOS 需要 Xcode。Android 与 iOS 使用 `flutter devices` 列出的设备 ID。 [Linux 开发环境](linux.md) · [iOS 开发环境](ios.md)
+桌面设备 ID 为 `windows`、`macos` 或 `linux`。在对应操作系统上构建。Windows 平台需要 Visual Studio 的「使用 C++ 的桌面开发」工作负载和 C++ ATL 组件，macOS 需要 Xcode。Android 与 iOS 使用 `flutter devices` 列出的设备 ID。 [Linux 开发环境](linux.md) · [iOS 开发环境](ios.md) · [Android 桌面入口与真机验收](android-home.md)
 
 ## 代码入口
 

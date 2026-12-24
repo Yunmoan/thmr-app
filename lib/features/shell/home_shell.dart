@@ -1,4 +1,5 @@
-import 'dart:async' show unawaited;
+import 'dart:async' show Timer, unawaited;
+import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
 import '../../core/theme/thmr_motion.dart';
@@ -22,6 +23,7 @@ import '../../shared/widgets/player_dock_bar.dart';
 import '../../shared/widgets/persistent_tab_page.dart';
 import '../../shared/widgets/focus_outline.dart';
 import '../../shared/widgets/site_announcements.dart';
+import 'android_home.dart';
 import '../account/account_screen.dart';
 import '../account/login_flow.dart';
 import '../../core/theme/thmr_theme.dart';
@@ -49,6 +51,32 @@ class _HomeShellState extends ConsumerState<HomeShell> with WindowListener {
             traversalEdgeBehavior: TraversalEdgeBehavior.parentScope,
             directionalTraversalEdgeBehavior: TraversalEdgeBehavior.parentScope,
           ));
+  AndroidHome? _home;
+  Timer? _playDeadline;
+
+  void _playFromHome() {
+    _autoTried = true;
+    _playDeadline?.cancel();
+    // 加载失败时不保留播放意图，避免过很久恢复网络后突然出声。
+    _playDeadline =
+        Timer(const Duration(seconds: 30), () => _playDeadline = null);
+    _tryHomePlay();
+  }
+
+  void _tryHomePlay() {
+    if (_playDeadline == null ||
+        !ref.read(radioSourceProvider).ready ||
+        ref.read(streamUrlProvider) == null) {
+      return;
+    }
+    _playDeadline?.cancel();
+    _playDeadline = null;
+    if (ref.read(playbackProvider).phase == PlaybackPhase.idle ||
+        ref.read(playbackProvider).phase == PlaybackPhase.reconnecting) {
+      unawaited(ref.read(playbackProvider.notifier).playFromSystem());
+    }
+  }
+
   bool _autoTried = false;
   bool _closing = false;
   bool _closeDialogOpen = false;
@@ -118,6 +146,20 @@ class _HomeShellState extends ConsumerState<HomeShell> with WindowListener {
   @override
   void initState() {
     super.initState();
+    if (Platform.isAndroid) {
+      ref.listenManual(streamUrlProvider, (_, next) => _tryHomePlay());
+      ref.listenManual(radioSourceProvider.select((s) => s.ready),
+          (_, next) => _tryHomePlay());
+      ref.listenManual(playbackProvider.select((s) => s.userPaused),
+          (_, paused) {
+        if (paused) {
+          _playDeadline?.cancel();
+          _playDeadline = null;
+        }
+      });
+      _home = AndroidHome(ref, _playFromHome);
+      unawaited(_home!.start());
+    }
     Future.microtask(() {
       if (mounted) {
         unawaited(ref.read(radioSourceProvider.notifier).ensureSelected());
@@ -321,6 +363,8 @@ class _HomeShellState extends ConsumerState<HomeShell> with WindowListener {
 
   @override
   void dispose() {
+    _playDeadline?.cancel();
+    _home?.dispose();
     for (final node in _pageFocus) {
       node.dispose();
     }

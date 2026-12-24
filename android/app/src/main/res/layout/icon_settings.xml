@@ -1,0 +1,26 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:minWidth="280dp" android:padding="20dp" android:orientation="vertical">
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="@string/icon_widget" android:textSize="20sp" android:textStyle="bold" android:textColor="#37232C"/>
+        <ImageView android:id="@+id/preview" android:layout_width="112dp" android:layout_height="112dp"
+            android:layout_gravity="center" android:layout_margin="12dp" android:contentDescription="图标预览"/>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+            <Spinner android:id="@+id/image" android:contentDescription="图案" android:layout_weight="1"
+                android:layout_width="0dp" android:layout_height="48dp"/>
+            <Spinner android:id="@+id/color" android:contentDescription="底色" android:layout_weight="1"
+                android:layout_width="0dp" android:layout_height="48dp"/>
+        </LinearLayout>
+        <TextView android:id="@+id/size_label" android:labelFor="@id/size"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+        <SeekBar android:id="@+id/size" android:layout_width="match_parent" android:layout_height="48dp"
+            android:max="60" android:progressTint="#AD3451" android:thumbTint="#AD3451"/>
+        <TextView android:id="@+id/opacity_label" android:labelFor="@id/opacity"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+        <SeekBar android:id="@+id/opacity" android:layout_width="match_parent" android:layout_height="48dp"
+            android:max="100" android:progressTint="#AD3451" android:thumbTint="#AD3451"/>
+        <Button android:id="@+id/save" android:layout_width="match_parent" android:layout_height="52dp"
+            android:text="应用到桌面" android:textColor="#FFFFFF" android:backgroundTint="#AD3451"/>
+    </LinearLayout>
+</ScrollView>

@@ -1,5 +1,6 @@
 package cn.yunmoan.thmr.thmr_app;
 
+import android.content.Intent;
 import android.hardware.input.InputManager;
 import android.os.Handler;
 import android.view.InputDevice;
@@ -104,8 +105,15 @@ public class MainActivity extends AudioServiceActivity implements GamepadsCompat
     }
 
     @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        HomeBridge.accept(intent);
+    }
+
+    @Override
     public void configureFlutterEngine(FlutterEngine engine) {
         super.configureFlutterEngine(engine);
+        HomeBridge.attach(engine, getIntent());
         new MethodChannel(engine.getDartExecutor().getBinaryMessenger(), "thmr/mobile_presentation")
             .setMethodCallHandler((call, result) -> {
                 if (!call.method.equals("setKeepScreenOn")) {

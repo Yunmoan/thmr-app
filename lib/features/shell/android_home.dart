@@ -1,0 +1,190 @@
+import 'dart:async';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/input/app_commands.dart';
+import '../../core/models/models.dart';
+import '../../core/network/track_cover_provider.dart';
+import '../../core/player/playback_controller.dart';
+import '../../core/state/app_providers.dart';
+import '../../core/state/auth_provider.dart';
+import '../../core/state/radio_source_provider.dart';
+import '../../core/state/station_provider.dart';
+import '../listen/widgets/now_playing_panel.dart' show toggleCurrentFavorite;
+
+enum HomeAction {
+  listen(0),
+  play(0),
+  library(1),
+  collections(2),
+  account(3);
+
+  const HomeAction(this.tab);
+  final int tab;
+
+  static HomeAction? parse(Object? value) =>
+      values.where((item) => item.name == value).firstOrNull;
+}
+
+typedef HomeSnapshot = ({
+  String key,
+  String station,
+  String title,
+  String artist,
+  String cover,
+  PlaybackPhase phase,
+  bool paused,
+  bool liked,
+  bool signedIn,
+});
+
+final homeSnapshotProvider = Provider<HomeSnapshot>((ref) {
+  final status = ref.watch(stationProvider).status;
+  final account = ref.watch(authProvider.select((s) => s.user?.id));
+
+  final track = status?.current;
+  final station = status?.station;
+  final artwork = track == null
+      ? ''
+      : absolutizeCover(track.coverUrl, ref.watch(radioApiProvider).baseUrl);
+  final (phase, paused) =
+      ref.watch(playbackProvider.select((s) => (s.phase, s.userPaused)));
+  return (
+    // 切换账号或封面时使旧按钮和缩略图失效，不向桌面发送原始地址和用户标识。
+    key: Object.hash(
+            station?.id, track?.trackId, track?.startedAtMs, artwork, account)
+        .toString(),
+    station: station?.name ?? '',
+    title: track?.title ?? '',
+    artist: track?.artist ?? '',
+    cover: artwork,
+    phase: phase,
+    paused: paused,
+    liked: ref.watch(favoritesStatusProvider).asData?.value.favorited ?? false,
+    signedIn: account != null,
+  );
+});
+
+/// 桌面仅接收文字和缩略图，不把电台地址、访问密钥或账号传给启动器。
+class AndroidHome {
+  AndroidHome(this.ref, this.onPlay);
+  final WidgetRef ref;
+  final VoidCallback onPlay;
+  static const _channel = OptionalMethodChannel('thmr/home');
+  bool _disposed = false;
+  bool _connected = false;
+  bool _writing = false;
+  int _revision = 0;
+
+  Future<void> start() async {
+    _channel.setMethodCallHandler(_handle);
+    ref.listenManual(
+        homeSnapshotProvider, (_, next) => unawaited(_publish(next)),
+        fireImmediately: true);
+    await _ready();
+  }
+
+  Future<void> _ready() async {
+    final initial = await _channel.invokeMethod<String>('ready');
+    if (initial != null) _connected = true;
+    if (!_disposed) _open(initial);
+  }
+
+  void _open(Object? value) {
+    final action = HomeAction.parse(value);
+    if (action == null) return;
+    Navigator.of(ref.context).popUntil((route) => route.isFirst);
+    ref.read(appTabProvider.notifier).state = action.tab;
+    if (action == HomeAction.play) onPlay();
+  }
+
+  Future<void> _handle(MethodCall call) async {
+    if (_disposed) return;
+    switch (call.method) {
+      case 'attached':
+        if (_connected) return;
+        await _ready();
+        if (!_disposed) await _publish(ref.read(homeSnapshotProvider));
+      case 'open':
+        _open(call.arguments);
+      case 'refresh':
+        await _publish(ref.read(homeSnapshotProvider));
+      case 'pause':
+        await ref.read(playbackProvider.notifier).pause();
+      case 'play':
+        onPlay();
+      case 'favorite':
+        final current = ref.read(stationProvider).status;
+        final snapshot = ref.read(homeSnapshotProvider);
+        if (_writing ||
+            current?.current == null ||
+            !snapshot.signedIn ||
+            call.arguments != snapshot.key) {
+          return;
+        }
+        _writing = true;
+        try {
+          await toggleCurrentFavorite(
+              ref.context, ref, current!.station.id, current.current!);
+        } finally {
+          _writing = false;
+        }
+    }
+  }
+
+  Future<void> _publish(HomeSnapshot snapshot) async {
+    final revision = ++_revision;
+    final wantsCover = await _channel.invokeMethod<bool>('publish', {
+      'key': snapshot.key,
+      'station': snapshot.station,
+      'title': snapshot.title,
+      'artist': snapshot.artist,
+      'phase': snapshot.phase.name,
+      'paused': snapshot.paused,
+      'liked': snapshot.liked,
+      'signedIn': snapshot.signedIn,
+    });
+    if (_disposed ||
+        revision != _revision ||
+        wantsCover != true ||
+        snapshot.cover.isEmpty) {
+      return;
+    }
+    final stream = ResizeImage(TrackCoverProvider(snapshot.cover),
+            width: 192, height: 192, policy: ResizeImagePolicy.fit)
+        .resolve(ImageConfiguration.empty);
+    final frame = Completer<ImageInfo?>();
+    late final ImageStreamListener listener;
+    listener = ImageStreamListener((info, _) {
+      stream.removeListener(listener);
+      frame.complete(info);
+    }, onError: (Object error, StackTrace? stack) {
+      stream.removeListener(listener);
+      frame.complete(null);
+    });
+    stream.addListener(listener);
+    final image = await frame.future;
+    if (image == null) return;
+    try {
+      if (_disposed || revision != _revision) return;
+      final bytes =
+          await image.image.toByteData(format: ui.ImageByteFormat.png);
+      if (bytes == null || _disposed || revision != _revision) return;
+      await _channel.invokeMethod<void>('cover', {
+        'key': snapshot.key,
+        'bytes':
+            bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
+      });
+    } finally {
+      image.dispose();
+    }
+  }
+
+  void dispose() {
+    _disposed = true;
+    _channel.setMethodCallHandler(null);
+  }
+}

@@ -1,0 +1,21 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/card" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="horizontal" android:gravity="center_vertical"
+    android:padding="6dp" android:background="@drawable/widget_surface">
+    <ImageView android:id="@+id/artwork" android:layout_width="32dp"
+        android:layout_height="32dp" android:layout_marginEnd="8dp"
+        android:scaleType="fitCenter" android:background="@drawable/widget_cover"
+        android:clipToOutline="true" android:src="@mipmap/ic_launcher" android:contentDescription="收听"/>
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+        android:orientation="vertical" android:layout_marginEnd="4dp">
+        <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false"
+            android:text="东方音乐电台" android:textSize="13sp" android:textColor="@color/home_ink" android:textStyle="bold"/>
+        <TextView android:id="@+id/status" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false"
+            android:text="待收听" android:textSize="10sp" android:textColor="@color/home_muted" android:layout_marginTop="2dp"/>
+    </LinearLayout>
+    <ImageView android:id="@+id/toggle" android:layout_width="40dp" android:layout_height="40dp"
+            android:background="@drawable/widget_disc" android:padding="8dp" android:tint="#FFFFFF"
+            android:contentDescription="@string/home_play" android:src="@drawable/home_play"/>
+</LinearLayout>

@@ -1,0 +1,22 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="play" android:icon="@drawable/home_play"
+        android:shortcutShortLabel="@string/home_play">
+        <intent android:action="thmr.home.play" android:targetPackage="cn.yunmoan.thmr.thmr_app.debug"
+            android:targetClass="cn.yunmoan.thmr.thmr_app.HomeShortcutActivity"/>
+    </shortcut>
+    <shortcut android:shortcutId="library" android:icon="@drawable/home_library"
+        android:shortcutShortLabel="@string/home_library">
+        <intent android:action="thmr.home.library" android:targetPackage="cn.yunmoan.thmr.thmr_app.debug"
+            android:targetClass="cn.yunmoan.thmr.thmr_app.HomeShortcutActivity"/>
+    </shortcut>
+    <shortcut android:shortcutId="collections" android:icon="@drawable/home_collections"
+        android:shortcutShortLabel="@string/home_collections">
+        <intent android:action="thmr.home.collections" android:targetPackage="cn.yunmoan.thmr.thmr_app.debug"
+            android:targetClass="cn.yunmoan.thmr.thmr_app.HomeShortcutActivity"/>
+    </shortcut>
+    <shortcut android:shortcutId="account" android:icon="@drawable/home_account"
+        android:shortcutShortLabel="@string/home_account">
+        <intent android:action="thmr.home.account" android:targetPackage="cn.yunmoan.thmr.thmr_app.debug"
+            android:targetClass="cn.yunmoan.thmr.thmr_app.HomeShortcutActivity"/>
+    </shortcut>
+</shortcuts>

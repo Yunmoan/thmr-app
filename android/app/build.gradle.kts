@@ -52,6 +52,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix = ".debug"
+        }
         release {
             // 配置了发布密钥时使用正式签名，否则使用调试密钥供本地运行或预览。
             // 正式发布的 CI 要求提供发布密钥。
