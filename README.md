@@ -133,7 +133,7 @@ fvm flutter analyze --no-pub
 fvm flutter test --no-pub
 ```
 
-桌面端和 Android 的 PR 构建产物会上传至 Actions Artifacts。默认分支构建成功后生成预发布，推送 `v<版本>` 标签可触发对应 Release。iOS 的 PR 构建用于无签名编译检查，TestFlight 由独立工作流上传。 [发布指南](docs/release/README.md)
+桌面端和 Android 的 PR 构建产物会上传至 Actions Artifacts。手动运行 Build Clients 时可勾选 `artifacts_only` 获取测试包并跳过发布。默认分支构建成功后生成预发布，推送 `v<版本>` 标签可触发对应 Release。iOS 的 PR 构建用于无签名编译检查，TestFlight 由独立工作流上传。 [发布指南](docs/release/README.md)
 
 ---
 

@@ -10,15 +10,15 @@
 
 ## 构建与发布
 
-| 触发方式 | 结果 |
-| --- | --- |
-| Pull request | [Build Clients](../../.github/workflows/build.yml) 生成 Actions Artifacts。 |
-| 默认分支推送、手动运行 | 构建 `build-版本-构建号` 预发布 Release。 |
-| `v<版本>` 标签推送 | 稳定标签发布正式 Release，预发布标签如 `v<版本>-rc.1` 生成预发布 Release。 |
+触发方式、平台产物名及失败恢复入口见[发布流程表](README.md#选哪条工作流)。在分支上手动运行 Build Clients 时，默认会发布预览。只需要测试包时勾选 `artifacts_only`，可在更新日志尚未准备好时试构建。PR 和仅测试模式使用 Android 调试签名、macOS 本地签名，不会创建 Release 或调用 TestFlight。
 
-各平台会在通过验证后上传到同一 GitHub Release 草稿。全部平台成功后，工作流上传校验和与发布说明并发布 Release。稳定标签需要更新签名和 Android 正式签名。普通预览构建在公钥与私钥均未配置时，仍会上传安装包、校验和与发布说明，省略更新清单。正式 Release 的签名清单需再部署到更新 API，客户端才会发现新版。 [更新签名与部署](update-api.md)
+平台任务仅上传 Actions Artifacts。四端产物齐全后，工作流使用 [verify_release_assets.py](../../tool/verify_release_assets.py) 核对五个文件与版本信息。macOS 任务另行挂载 DMG 检查应用。普通发布通过校验并生成元数据后才创建草稿，上传安装包、说明与校验和，最后上传签名清单并公开。未配置公私钥的分支预览会省略清单。只有部分签名配置时会报错。
 
-同一稳定版本需要发布更高构建号时，等待默认分支的 **Build Clients** 成功，将该次提交打上 `v<版本>+<构建号>` 标签，然后在该标签上运行 [Finalize Existing Release](../../.github/workflows/finalize-release.yml)，输入构建运行 ID、版本和构建号。该流程校验并替换原正式 Release 的产物与清单。发布任务完成后，稳定版本的新构建会分发到配置好的 TestFlight 渠道。 [TestFlight 上传与补传](testflight.md#上传与分发)
+### 补发同一版本
+
+1. 选取默认分支成功的 Build Clients 推送运行，确认提交在首发标签之后，安装包版本与原正式版一致且构建号更高。确认该次 Android 和 macOS 使用预期的分发签名。记录运行 ID、提交 SHA 与包内构建号。
+2. 从该提交创建 `v<版本>+<构建号>` 标签。此类标签不会触发普通发布。选择该标签运行 [Finalize Existing Release](../../.github/workflows/finalize-release.yml)，传入 `run_id`、不带 v 的 `version` 和 `build_number`。仅在缺 Windows 包时勾选 `rebuild_windows`。
+3. 工作流验证运行来源、标签与包内版本，拒绝覆盖相同或更高构建号及不可变 Release。在原版本页检查所有附件。完成[更新服务部署](update-api.md)并核实 [TestFlight](testflight.md#上传与分发) 结果。
 
 ## 平台签名
 
@@ -34,6 +34,8 @@
 | `ANDROID_KEYSTORE_PASSWORD` | keystore 密码 |
 | `ANDROID_KEY_ALIAS` | 密钥别名 |
 | `ANDROID_KEY_PASSWORD` | 密钥密码 |
+
+CI 使用 Android SDK Build Tools 的 `aapt` 校验包名、版本和构建号，使用 `apksigner` 校验 APK 签名。正式发布和补发拒绝标准 Android Debug 证书。首次分发和证书调整时还应核对签名证书的 SHA-256 指纹。
 
 本地签名方式见 [Android Gradle 配置](../../android/app/build.gradle.kts)。可通过忽略提交的 `android/key.properties` 或 `THMR_ANDROID_KEYSTORE_PATH`、`THMR_ANDROID_KEYSTORE_PASSWORD`、`THMR_ANDROID_KEY_ALIAS`、`THMR_ANDROID_KEY_PASSWORD` 环境变量配置，开发构建可使用 debug keystore。
 

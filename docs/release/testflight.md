@@ -34,7 +34,9 @@ pbcopy < AuthKey_YOUR_KEY_ID.p8
 
 [客户端发布](client-builds.md#构建与发布) 后会调用 [Upload iOS to TestFlight](../../.github/workflows/ios-testflight.yml)。上传任务先核对稳定 Release 的版本与构建号，然后从相应源码构建、签名、导出并上传 IPA。首次正式发布允许在所有 iOS Secrets 均为空时跳过上传，部分配置会报错。同版本构建更新要求完整签名。
 
-补传时，在已发布的版本或构建标签上手动运行上传工作流，填写正式 Release 的版本和构建号。也可以从包含上传工作流的提交创建 `v<版本>+<构建号>-testflight` 标签，再选中该标签手动运行，任务仍从 `v<版本>+<构建号>` 读取源码。对失败的运行可以重试失败的任务。
+Build Clients 中的 `ios_testflight` 仅负责触发独立工作流。若仓库变量 `THMR_MANUAL_TESTFLIGHT_TAG` 等于本次稳定标签，首发改为手动上传。查看独立运行摘要，确认实际执行了 IPA 上传。签名配置全部缺失时，允许跳过的运行也可能显示成功。
+
+补传时，首发选择 `v<版本>`，同版本补发选择 `v<版本>+<构建号>`，填写正式 Release 的版本和构建号。任务核对标签后固定源码提交。已有对应构建标签时，不能从旧的首发标签提交新构建。也可以从包含上传工作流的提交创建 `v<版本>+<构建号>-testflight` 标签，再选中该标签手动运行，任务仍从 `v<版本>+<构建号>` 读取源码。对失败的运行可以重试失败的任务。
 
 Apple 处理构建后，在 **Apps → THMR → TestFlight** 将该构建加入测试组。团队成员使用内部组，其他测试者使用外部组，按 Apple 流程提交 Beta 审核并发送邀请。上传前核对 Apple 的 SDK 要求。 [TestFlight 说明](https://developer.apple.com/help/app-store-connect/test-a-beta-version/testflight-overview/) · [Apple 上传要求](https://developer.apple.com/news/upcoming-requirements/)
 
