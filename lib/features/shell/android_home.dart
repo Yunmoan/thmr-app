@@ -144,6 +144,7 @@ class AndroidHome with WidgetsBindingObserver {
     // 同一首歌也可能补齐标题、歌手或封面，此时曲目代数和人数都不会改变。
     ref.listenManual(
         stationProvider.select((s) => s.status), (_, __) => flushSnapshot());
+    ref.listenManual(favoritesStatusProvider, (_, __) => flushSnapshot());
     await _ready();
   }
 
@@ -191,6 +192,8 @@ class AndroidHome with WidgetsBindingObserver {
               ref.context, ref, current!.station.id, current.current!);
         } finally {
           _writing = false;
+          // 写入会使收藏状态失效。后台没有界面帧，主动触发重查，结果由订阅推送。
+          if (!_disposed) ref.read(favoritesStatusProvider);
         }
     }
   }

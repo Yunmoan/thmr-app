@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:thmr_app/core/api/radio_api.dart';
+import 'package:thmr_app/core/api/thmr_api.dart';
 import 'package:thmr_app/core/input/app_commands.dart';
 import 'package:thmr_app/core/models/models.dart';
 import 'package:thmr_app/core/player/playback_controller.dart';
@@ -52,7 +53,24 @@ class _Station extends StateNotifier<StationUiState> implements StationPoller {
 }
 
 class _Auth extends StateNotifier<AuthState> implements AuthController {
-  _Auth() : super(const AuthState(initialized: true));
+  _Auth({ThmrUser? user}) : super(AuthState(initialized: true, user: user));
+
+  @override
+  final _FavoriteApi api = _FavoriteApi();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FavoriteApi implements ThmrApi {
+  var liked = true;
+  var writes = 0;
+
+  @override
+  Future<void> removeItem(String cid, String itemId) async {
+    writes++;
+    liked = false;
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -249,6 +267,52 @@ void main() {
     expect(updates.last, ('idle', true));
     await tester.pumpAndSettle();
     expect(updates, hasLength(7));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('后台忽略过期收藏按钮，取消收藏后不等下一次轮询就更新桌面', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final auth = _Auth(user: ThmrUser.fromJson({'id': 'test-user'}));
+    final station = _Station();
+    await station.refresh();
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final updates = <Map>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'ready') return '';
+      if (call.method == 'publish') updates.add(call.arguments as Map);
+      return false;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        playbackProvider.overrideWith((ref) => _Playback()),
+        stationProvider.overrideWith((ref) => station),
+        radioApiProvider
+            .overrideWithValue(RadioApi(baseUrl: 'https://radio.invalid')),
+        authProvider.overrideWith((ref) => auth),
+        favoritesStatusProvider.overrideWith((ref) async => FavoritesStatus(
+              favorited: auth.api.liked,
+              itemId: 'item',
+              collectionId: 'folder',
+              collections: const [],
+            )),
+      ],
+      child: MaterialApp(home: _Host(() {})),
+    ));
+    await tester.pumpAndSettle();
+    expect(updates.last['liked'], isTrue);
+
+    Future<void> favorite(String key) async {
+      await messenger.handlePlatformMessage(channel.name,
+          codec.encodeMethodCall(MethodCall('favorite', key)), (_) {});
+      await tester.idle();
+    }
+
+    await favorite('stale');
+    expect(auth.api.writes, 0);
+    await favorite(updates.last['key'] as String);
+    expect(auth.api.writes, 1);
+    expect(updates.last['liked'], isFalse);
     await tester.pumpWidget(const SizedBox());
   });
 
