@@ -67,6 +67,62 @@ void main() {
 
   const stream = 'https://radio.test/live';
 
+  testWidgets('渐弱只调输出，取消和到期后恢复用户音量，截止时间保持不变', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final engine = _RecordingPlayer();
+    final controller =
+        PlaybackController(player: Player(platformPlayer: engine));
+    try {
+      await controller.tune(stream);
+      await controller.setVolume(80);
+      controller.setSleepTimer(const Duration(minutes: 1));
+      final deadline = controller.state.sleepUntilMs;
+      expect(deadline, isNotNull);
+      await tester.pump(const Duration(seconds: 45));
+      expect(controller.state.sleepUntilMs, deadline);
+      expect(engine.state.volume, 40);
+      expect(controller.state.volume, 80);
+      await controller.setVolume(50);
+      expect(engine.state.volume, 25);
+      expect((await SharedPreferences.getInstance()).getDouble('volume'), 50);
+      controller.setSleepTimer(Duration.zero);
+      expect(controller.state.sleepUntilMs, isNull);
+      expect(engine.state.volume, 50);
+      controller.setSleepTimer(const Duration(minutes: 1));
+      await tester.pump(const Duration(minutes: 1));
+      expect(controller.state.userPaused, isTrue);
+      expect(controller.state.sleepUntilMs, isNull);
+      expect(engine.state.volume, 50);
+    } finally {
+      controller.dispose();
+      await engine.dispose();
+    }
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('播完本曲遇到提前切歌会停止，普通定时不受切歌影响', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final engine = _RecordingPlayer();
+    final controller =
+        PlaybackController(player: Player(platformPlayer: engine));
+    try {
+      await controller.tune(stream);
+      final end = DateTime.now().millisecondsSinceEpoch + 90000;
+      controller.stopAfterTrack(end);
+      controller.setSleepTimer(const Duration(minutes: 1));
+      controller.trackChanged();
+      expect(engine.stops, 0);
+      controller.stopAfterTrack(end);
+      controller.trackChanged();
+      await tester.pump();
+      expect(engine.stops, 1);
+      expect(controller.state.sleepRemainingSec, 0);
+      expect(controller.state.userPaused, isTrue);
+    } finally {
+      controller.dispose();
+      await engine.dispose();
+    }
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
   testWidgets('定时到期会终止缓冲和待执行的重连，保留音量和收听时长', (tester) async {
     SharedPreferences.setMockInitialValues({'volume': 42.0});
     final engine = _RecordingPlayer();

@@ -24,6 +24,7 @@ class PlaybackState {
   final double lastAudibleVolume; // 取消静音时恢复的音量
   final int listenedSec; // 本次会话累计秒数，暂停不计时，换曲仍延续。
   final int sleepRemainingSec; // 定时关闭按实际时间倒计时，0 表示未启用。
+  final int? sleepUntilMs; // 小组件只需同步截止时间。
   final String? error;
 
   const PlaybackState({
@@ -33,6 +34,7 @@ class PlaybackState {
     this.lastAudibleVolume = 100,
     this.listenedSec = 0,
     this.sleepRemainingSec = 0,
+    this.sleepUntilMs,
     this.error,
   });
 
@@ -47,6 +49,7 @@ class PlaybackState {
     double? lastAudibleVolume,
     int? listenedSec,
     int? sleepRemainingSec,
+    int? sleepUntilMs,
     String? error,
     bool clearError = false,
   }) =>
@@ -58,6 +61,8 @@ class PlaybackState {
             (volume != null && volume > 0 ? volume : this.lastAudibleVolume),
         listenedSec: listenedSec ?? this.listenedSec,
         sleepRemainingSec: sleepRemainingSec ?? this.sleepRemainingSec,
+        sleepUntilMs:
+            sleepRemainingSec == 0 ? null : sleepUntilMs ?? this.sleepUntilMs,
         error: clearError ? null : (error ?? this.error),
       );
 }
@@ -103,6 +108,27 @@ class PlaybackController extends StateNotifier<PlaybackState> {
   Timer? _decodeRecoveryTimer;
   Timer? _listenTimer;
   Timer? _sleepTimer;
+  bool _stopOnTrackChange = false;
+  double _sleepGain = 1;
+
+  // 渐弱只影响本次输出，不覆盖用户的音量、静音恢复值或持久化偏好。
+  void _setSleepGain(double gain) {
+    if (gain == _sleepGain) return;
+    _sleepGain = gain;
+    unawaited(_player.setVolume(state.volume * gain));
+  }
+
+  void stopAfterTrack(int expectedEndMs) {
+    final remaining = expectedEndMs - DateTime.now().millisecondsSinceEpoch;
+    if (remaining <= 0) return;
+    setSleepTimer(Duration(milliseconds: remaining));
+    _stopOnTrackChange = true;
+  }
+
+  void trackChanged() {
+    if (_stopOnTrackChange) unawaited(_stop(sleepExpired: true));
+  }
+
   String? _currentUrl;
   bool _resumeAfterChannelChange = false;
   int _openRevision = 0;
@@ -380,7 +406,9 @@ class PlaybackController extends StateNotifier<PlaybackState> {
   /// 暂停、切换频道或重连不重置倒计时。传入零可取消定时。
   void setSleepTimer(Duration duration) {
     _sleepTimer?.cancel();
-    final seconds = duration.inSeconds;
+    _stopOnTrackChange = false;
+    _setSleepGain(1);
+    final seconds = (duration.inMilliseconds / 1000).ceil();
     if (seconds <= 0) {
       state = state.copyWith(sleepRemainingSec: 0);
       return;
@@ -392,18 +420,23 @@ class PlaybackController extends StateNotifier<PlaybackState> {
           max(timer.tick, DateTime.now().difference(start).inSeconds);
       final remaining = seconds - elapsed;
       if (remaining > 0) {
+        if (seconds >= 60 && remaining < 30) _setSleepGain(remaining / 30);
         state = state.copyWith(sleepRemainingSec: remaining);
       } else {
         unawaited(_stop(sleepExpired: true));
       }
     });
-    state = state.copyWith(sleepRemainingSec: seconds);
+    state = state.copyWith(
+      sleepRemainingSec: seconds,
+      sleepUntilMs: start.add(duration).millisecondsSinceEpoch,
+    );
   }
 
   Future<void> stop() => _stop(sleepExpired: false);
 
   Future<void> _stop({required bool sleepExpired}) async {
     _sleepTimer?.cancel();
+    _stopOnTrackChange = false;
     _resumeAfterChannelChange = false;
     _openRevision++;
     _currentUrl = null;
@@ -418,7 +451,9 @@ class PlaybackController extends StateNotifier<PlaybackState> {
     );
     if (_useLocalRelay) sharedRadioStream.stop();
     final revision = _openRevision;
-    await _player.stop();
+    final stopping = _player.stop();
+    _setSleepGain(1);
+    await stopping;
     if (_disposed || revision != _openRevision) return;
     unawaited(updateSystemMediaPlayback(playing: false, stopped: true));
   }
@@ -428,7 +463,7 @@ class PlaybackController extends StateNotifier<PlaybackState> {
     _volumeRevision++;
     state = state.copyWith(volume: v);
     final lastAudibleVolume = state.lastAudibleVolume;
-    await _player.setVolume(v);
+    await _player.setVolume(v * _sleepGain);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setDouble('volume', v);
     await prefs.setDouble('last_audible_volume', lastAudibleVolume);
@@ -445,7 +480,7 @@ class PlaybackController extends StateNotifier<PlaybackState> {
       lastAudibleVolume:
           v > 0 ? v : (savedLast != null && savedLast > 0 ? savedLast : 100),
     );
-    await _player.setVolume(v);
+    await _player.setVolume(v * _sleepGain);
   }
 
   @override
@@ -454,6 +489,7 @@ class PlaybackController extends StateNotifier<PlaybackState> {
     _cancelRecovery();
     _listenTimer?.cancel();
     _sleepTimer?.cancel();
+    _setSleepGain(1);
     _playingSubscription.cancel();
     _bufferingSubscription.cancel();
     _positionSubscription.cancel();
@@ -468,6 +504,8 @@ final playbackProvider =
     StateNotifierProvider<PlaybackController, PlaybackState>((ref) {
   final controller =
       PlaybackController(streamUrl: () => ref.read(streamUrlProvider));
+  ref.listen(stationProvider.select((s) => s.trackGeneration),
+      (_, __) => controller.trackChanged());
   ref.listen(activeStationIdProvider, (_, __) {
     audioHandler.clearNowPlaying();
     unawaited(clearSystemMediaMetadata());

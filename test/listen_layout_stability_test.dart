@@ -12,6 +12,7 @@ import 'package:thmr_app/features/listen/widgets/bitrate_row.dart';
 import 'package:thmr_app/features/listen/widgets/now_playing_panel.dart';
 import 'package:thmr_app/features/listen/widgets/queue_strip.dart';
 import 'package:thmr_app/features/listen/widgets/channel_loading_skeleton.dart';
+import 'package:thmr_app/features/listen/widgets/sleep_timer_button.dart';
 import 'package:thmr_app/shared/widgets/player_panel_layout.dart';
 
 final status = StationStatus.fromJson({
@@ -188,6 +189,14 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  test('指定关闭时间按本地日期跨天和跨年', () {
+    final now = DateTime(2026, 12, 31, 21, 40, 12);
+    expect(nextSleepTime(now, const TimeOfDay(hour: 22, minute: 0)),
+        DateTime(2026, 12, 31, 22));
+    expect(nextSleepTime(now, const TimeOfDay(hour: 1, minute: 30)),
+        DateTime(2027, 1, 1, 1, 30));
+  });
 
   testWidgets('小屏上可以预设、自定义、取消定时，且不会触发播放', (tester) async {
     SharedPreferences.setMockInitialValues({});

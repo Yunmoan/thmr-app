@@ -4,9 +4,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/models/models.dart';
 import '../../../core/player/playback_controller.dart';
+import '../../../core/state/station_provider.dart';
 import '../../../core/theme/thmr_motion.dart';
 import '../../../core/theme/thmr_theme.dart';
 import '../../../shared/widgets/thmr_menu.dart';
+
+DateTime nextSleepTime(DateTime now, TimeOfDay time) {
+  DateTime onDay(int day) =>
+      DateTime(now.year, now.month, day, time.hour, time.minute);
+  final today = onDay(now.day);
+  return today.isAfter(now) ? today : onDay(now.day + 1);
+}
 
 /// 与播放键分开响应，操作倒计时不会同时切换播放状态。
 class SleepTimerButton extends ConsumerWidget {
@@ -18,16 +26,41 @@ class SleepTimerButton extends ConsumerWidget {
         ref.watch(playbackProvider.select((s) => s.sleepRemainingSec));
     final active = seconds > 0;
     final theme = Theme.of(context);
-    final time = formatDuration(seconds);
+    final time = seconds >= 3600
+        ? '${seconds ~/ 3600}:${formatDuration(seconds % 3600)}'
+        : formatDuration(seconds);
+    int endMs() =>
+        ref.read(stationProvider).status?.current?.expectedEndMs ?? 0;
     return ThmrMenuButton<int>(
       tooltip: active ? '定时关闭 · 剩余 $time' : '定时关闭',
       itemBuilder: (_) => [
         if (active) const PopupMenuItem(value: 0, child: Text('取消定时')),
         for (final minutes in const [15, 30, 45, 60, 90])
           PopupMenuItem(value: minutes, child: Text('$minutes 分钟后停止播放')),
+        if (endMs() > DateTime.now().millisecondsSinceEpoch)
+          const PopupMenuItem(value: -2, child: Text('播完当前曲目后停止')),
+        const PopupMenuItem(value: -3, child: Text('指定时间停止…')),
         const PopupMenuItem(value: -1, child: Text('自定义时长…')),
       ],
       onSelected: (value) async {
+        if (value == -2) {
+          ref.read(playbackProvider.notifier).stopAfterTrack(endMs());
+          return;
+        }
+        if (value == -3) {
+          final time = await showTimePicker(
+            context: context,
+            initialTime: TimeOfDay.fromDateTime(
+                DateTime.now().add(const Duration(minutes: 30))),
+            helpText: '选择停止时间（已过的时间按明天计算）',
+          );
+          if (!context.mounted || time == null) return;
+          final now = DateTime.now();
+          ref
+              .read(playbackProvider.notifier)
+              .setSleepTimer(nextSleepTime(now, time).difference(now));
+          return;
+        }
         final minutes = value == -1
             ? await showThmrDialog<int>(
                 context: context, builder: (_) => const _CustomTimerDialog())
