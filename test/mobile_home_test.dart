@@ -16,13 +16,16 @@ import 'package:thmr_app/core/state/radio_source_provider.dart';
 import 'package:thmr_app/core/state/station_provider.dart';
 import 'package:thmr_app/core/theme/thmr_theme.dart';
 import 'package:thmr_app/features/account/account_screen.dart';
-import 'package:thmr_app/features/shell/android_home.dart';
+import 'package:thmr_app/features/shell/mobile_home.dart';
 
 class _Playback extends StateNotifier<PlaybackState>
     implements PlaybackController {
   _Playback() : super(const PlaybackState());
 
   void change(PlaybackPhase phase) => state = PlaybackState(phase: phase);
+
+  void sleep(int remaining) => state =
+      state.copyWith(sleepRemainingSec: remaining, sleepUntilMs: 1800000000000);
 
   @override
   Future<void> pause() async {
@@ -85,7 +88,7 @@ class _Host extends ConsumerStatefulWidget {
 }
 
 class _HostState extends ConsumerState<_Host> {
-  late final home = AndroidHome(ref, widget.play);
+  late final home = MobileHome(ref, widget.play);
 
   @override
   void initState() {
@@ -113,6 +116,8 @@ void main() {
     title: '测试曲目',
     artist: '测试作者',
     listeners: 27,
+    endMs: 12345,
+    sleepUntilMs: 67890,
     station: 'THMR',
     cover: 'https://example.invalid/cover?token=private',
     phase: PlaybackPhase.online,
@@ -164,6 +169,8 @@ void main() {
     expect(publications.single['title'], snapshot.title);
     expect(publications.single['theme'], snapshot.theme);
     expect(publications.single['listeners'], 27);
+    expect(publications.single['sleepUntilMs'], 67890);
+    expect(publications.single['endMs'], 12345);
     expect(publications.single['hasCover'], isTrue);
     expect(publications.single.toString(), isNot(contains('private')));
     final container =
@@ -176,7 +183,8 @@ void main() {
       'account': 3,
       'library': 1,
       'invalid': 1,
-      'listen': 0
+      'listen': 0,
+      'pause': 0
     }.entries) {
       await messenger.handlePlatformMessage(channel.name,
           codec.encodeMethodCall(MethodCall('open', entry.key)), (_) {});
@@ -184,8 +192,43 @@ void main() {
       expect(find.text('tab ${entry.value}'), findsOneWidget);
     }
     expect(played, 1);
+    expect(container.read(playbackProvider).userPaused, isTrue);
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('iOS 冷启动暂停且只在定时截止时间变化时发布，不同步听众信息', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final updates = <Map>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'ready') return 'pause';
+      if (call.method == 'publish') updates.add(call.arguments as Map);
+      return false;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final playback = _Playback();
+    final station = _Station()..changeListeners(50);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        playbackProvider.overrideWith((ref) => playback),
+        stationProvider.overrideWith((ref) => station),
+        radioApiProvider
+            .overrideWithValue(RadioApi(baseUrl: 'https://radio.invalid')),
+      ],
+      child: MaterialApp(home: _Host(() => fail('不应播放'))),
+    ));
+    await tester.pumpAndSettle();
+    expect(updates.single['paused'], isTrue);
+    expect(updates.single['listeners'], isNull);
+    playback.sleep(600);
+    await tester.pump();
+    expect(updates.last['sleepUntilMs'], 1800000000000);
+    playback.sleep(599);
+    station.changeListeners(51);
+    await tester.pumpAndSettle();
+    expect(updates, hasLength(2));
+    await tester.pumpWidget(const SizedBox());
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
   testWidgets('没有界面帧时，桌面播放和暂停也会推送真实播放状态', (tester) async {
     SharedPreferences.setMockInitialValues({});
@@ -369,7 +412,7 @@ void main() {
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
   test('不接受未声明的桌面操作', () {
-    for (final value in [null, 1, 'favorite', 'pause', 'play/other']) {
+    for (final value in [null, 1, 'favorite', 'pause/other', 'play/other']) {
       expect(HomeAction.parse(value), isNull);
     }
   });

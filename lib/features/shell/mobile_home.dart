@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -21,6 +22,7 @@ import '../listen/widgets/now_playing_panel.dart' show toggleCurrentFavorite;
 enum HomeAction {
   listen(0),
   play(0),
+  pause(0),
   library(1),
   collections(2),
   account(3);
@@ -39,6 +41,8 @@ typedef HomeSnapshot = ({
   String title,
   String artist,
   int? listeners,
+  int? endMs,
+  int? sleepUntilMs,
   String cover,
   PlaybackPhase phase,
   bool paused,
@@ -77,17 +81,19 @@ final _homeThemeProvider = Provider<String>((ref) {
 
 final homeSnapshotProvider = Provider<HomeSnapshot>((ref) {
   final status = ref.watch(stationProvider).status;
-  final account = ref.watch(authProvider.select((s) => s.user?.id));
+  final ios = defaultTargetPlatform == TargetPlatform.iOS;
+  final account =
+      ios ? null : ref.watch(authProvider.select((s) => s.user?.id));
 
   final track = status?.current;
   final station = status?.station;
   final artwork = track == null
       ? ''
       : absolutizeCover(track.coverUrl, ref.watch(radioApiProvider).baseUrl);
-  final (phase, paused) =
-      ref.watch(playbackProvider.select((s) => (s.phase, s.userPaused)));
+  final (phase, paused, deadline) = ref.watch(
+      playbackProvider.select((s) => (s.phase, s.userPaused, s.sleepUntilMs)));
   return (
-    theme: ref.watch(_homeThemeProvider),
+    theme: ios ? '' : ref.watch(_homeThemeProvider),
     // 切换账号或封面时使旧按钮和缩略图失效，不向桌面发送原始地址和用户标识。
     key: Object.hash(
             station?.id, track?.trackId, track?.startedAtMs, artwork, account)
@@ -95,18 +101,21 @@ final homeSnapshotProvider = Provider<HomeSnapshot>((ref) {
     station: station?.name ?? '',
     title: track?.title ?? '',
     artist: track?.artist ?? '',
-    listeners: status?.listeners,
+    listeners: ios ? null : status?.listeners,
+    endMs: track?.expectedEndMs,
+    sleepUntilMs: deadline,
     cover: artwork,
     phase: phase,
     paused: paused,
-    liked: ref.watch(favoritesStatusProvider).asData?.value.favorited ?? false,
+    liked: !ios &&
+        (ref.watch(favoritesStatusProvider).asData?.value.favorited ?? false),
     signedIn: account != null,
   );
 });
 
 /// 桌面仅接收文字和缩略图，不把电台地址、访问密钥或账号传给启动器。
-class AndroidHome with WidgetsBindingObserver {
-  AndroidHome(this.ref, this.onPlay);
+class MobileHome with WidgetsBindingObserver {
+  MobileHome(this.ref, this.onPlay);
   final WidgetRef ref;
   final VoidCallback onPlay;
   static const _channel = OptionalMethodChannel('thmr/home');
@@ -127,6 +136,12 @@ class AndroidHome with WidgetsBindingObserver {
   Future<void> start() async {
     WidgetsBinding.instance.addObserver(this);
     _channel.setMethodCallHandler(_handle);
+    final ios = defaultTargetPlatform == TargetPlatform.iOS;
+    if (ios) {
+      // 兼容尚未启用扩展签名的安装包，不订阅桌面更新或加载缩略图。
+      await _ready();
+      if (_disposed || !_connected) return;
+    }
     final snapshots = ref.listenManual(
         homeSnapshotProvider, (_, next) => unawaited(_publish(next)),
         fireImmediately: true);
@@ -139,13 +154,16 @@ class AndroidHome with WidgetsBindingObserver {
       });
     }
 
-    ref.listenManual(playbackProvider.select((s) => (s.phase, s.userPaused)),
+    ref.listenManual(
+        playbackProvider.select((s) => (s.phase, s.userPaused, s.sleepUntilMs)),
         (_, __) => flushSnapshot());
     // 同一首歌也可能补齐标题、歌手或封面，此时曲目代数和人数都不会改变。
     ref.listenManual(
         stationProvider.select((s) => s.status), (_, __) => flushSnapshot());
-    ref.listenManual(favoritesStatusProvider, (_, __) => flushSnapshot());
-    await _ready();
+    if (!ios) {
+      ref.listenManual(favoritesStatusProvider, (_, __) => flushSnapshot());
+      await _ready();
+    }
   }
 
   Future<void> _ready() async {
@@ -160,6 +178,9 @@ class AndroidHome with WidgetsBindingObserver {
     Navigator.of(ref.context).popUntil((route) => route.isFirst);
     ref.read(appTabProvider.notifier).state = action.tab;
     if (action == HomeAction.play) onPlay();
+    if (action == HomeAction.pause) {
+      unawaited(ref.read(playbackProvider.notifier).pause());
+    }
   }
 
   Future<void> _handle(MethodCall call) async {
@@ -207,6 +228,8 @@ class AndroidHome with WidgetsBindingObserver {
       'title': snapshot.title,
       'artist': snapshot.artist,
       'listeners': snapshot.listeners,
+      'endMs': snapshot.endMs,
+      'sleepUntilMs': snapshot.sleepUntilMs,
       'hasCover': snapshot.cover.isNotEmpty,
       'phase': snapshot.phase.name,
       'paused': snapshot.paused,

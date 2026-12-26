@@ -23,7 +23,7 @@ import '../../shared/widgets/player_dock_bar.dart';
 import '../../shared/widgets/persistent_tab_page.dart';
 import '../../shared/widgets/focus_outline.dart';
 import '../../shared/widgets/site_announcements.dart';
-import 'android_home.dart';
+import 'mobile_home.dart';
 import '../account/account_screen.dart';
 import '../account/login_flow.dart';
 import '../../core/theme/thmr_theme.dart';
@@ -51,7 +51,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WindowListener {
             traversalEdgeBehavior: TraversalEdgeBehavior.parentScope,
             directionalTraversalEdgeBehavior: TraversalEdgeBehavior.parentScope,
           ));
-  AndroidHome? _home;
+  MobileHome? _home;
   Timer? _playDeadline;
 
   void _playFromHome() {
@@ -146,7 +146,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WindowListener {
   @override
   void initState() {
     super.initState();
-    if (Platform.isAndroid) {
+    if (Platform.isAndroid || Platform.isIOS) {
       ref.listenManual(streamUrlProvider, (_, next) => _tryHomePlay());
       ref.listenManual(radioSourceProvider.select((s) => s.ready),
           (_, next) => _tryHomePlay());
@@ -157,7 +157,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WindowListener {
           _playDeadline = null;
         }
       });
-      _home = AndroidHome(ref, _playFromHome);
+      _home = MobileHome(ref, _playFromHome);
       unawaited(_home!.start());
     }
     Future.microtask(() {

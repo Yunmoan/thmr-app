@@ -25,6 +25,14 @@ flutter run -d DEVICE_ID
 
 `flutter build ios --release --no-codesign` 用于检查真机架构的编译结果。PR、默认分支推送和手动运行会由 [Build iOS](../../.github/workflows/ios.yml) 执行无签名构建。另见 [通用验证](verification.md)。
 
+## WidgetKit 小组件
+
+给 Runner 和 RadioWidget 选择同一团队，按[签名说明](../release/testflight.md#启用主屏与锁屏小组件)设置共享组。启动一次应用后，长按主屏添加 THMR 小号或中号组件。iOS 16 起还可以在锁屏添加矩形组件。
+
+- 切台后确认曲目、歌手和封面更新。开启和取消定时，检查月亮图标与停止时间。
+- 点击小号或锁屏组件会打开应用执行播放或暂停。中号组件的心形按钮打开收藏，点击空白区域回到收听页。分别验证应用运行时和退出后重新打开的行为。
+- 刷新时间由系统调度。超过曲目预计结束时间，或长时间没有新数据时，组件显示最近曲目。扩展只读取共享快照，不连接直播流。
+
 ## 界面素材
 
 用 Xcode 打开 Runner 的资产目录。启动屏幕使用 [`LaunchScreen.storyboard`](../../ios/Runner/Base.lproj/LaunchScreen.storyboard) 与 [`LaunchImage.imageset`](../../ios/Runner/Assets.xcassets/LaunchImage.imageset/) 中的三个比例资源，应用图标位于 [`AppIcon.appiconset`](../../ios/Runner/Assets.xcassets/AppIcon.appiconset/)。

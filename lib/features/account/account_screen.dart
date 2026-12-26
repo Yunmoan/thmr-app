@@ -24,7 +24,7 @@ import 'update_panel.dart';
 import 'radio_source_panel.dart';
 import '../diagnostics/diagnostics_screen.dart';
 import '../large_screen/large_screen_settings_panel.dart';
-import '../shell/android_home.dart';
+import '../shell/mobile_home.dart';
 
 /// 「我的」页面集中展示账号、偏好设置和关于信息。
 class AccountScreen extends ConsumerStatefulWidget {
@@ -44,7 +44,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
     if (_requestingWidget) return;
     _requestingWidget = true;
     try {
-      final requested = await AndroidHome.requestPinWidget();
+      final requested = await MobileHome.requestPinWidget();
       if (!mounted) return;
       if (!requested) {
         await _showWidgetSteps();

@@ -8,6 +8,13 @@ version_args=(
 )
 
 if [[ ${1:-} == --testflight ]]; then
+  if [[ ${IOS_WIDGET_ENABLED:?} == false ]]; then
+    project=ios/Runner.xcodeproj/project.pbxproj
+    cp "$project" "$RUNNER_TEMP/Runner.pbxproj"
+    trap 'cp "$RUNNER_TEMP/Runner.pbxproj" "$project"' EXIT
+    export THMR_APP_ONLY=1
+    (cd ios && pod install)
+  fi
   flutter build ipa --release --no-pub "${version_args[@]}" \
     --export-options-plist="$RUNNER_TEMP/ios-export-options.plist"
   app=build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app
@@ -27,3 +34,13 @@ if [[ -e "$app/Frameworks/App.framework/flutter_assets/assets/updater" ]]; then
   exit 1
 fi
 lipo "$app/Frameworks/Mpv.framework/Mpv" -verify_arch arm64
+
+extension="$app/PlugIns/RadioWidget.appex"
+if [[ ${1:-} == --testflight && $IOS_WIDGET_ENABLED == false ]]; then
+  test ! -e "$extension"
+else
+  test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$extension/Info.plist")" = cn.yunmoan.thmr.RadioWidget
+  test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$extension/Info.plist")" = "$IOS_VERSION"
+  test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$extension/Info.plist")" = "$IOS_BUILD_NUMBER"
+  lipo "$extension/RadioWidget" -verify_arch arm64
+fi

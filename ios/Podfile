@@ -1,5 +1,8 @@
 platform :ios, '15.0'
 
+# 由签名脚本显式开启，复用 CocoaPods 自带的 xcodeproj。
+require_relative "without_widget" if ENV["THMR_APP_ONLY"] == "1"
+
 ENV['COCOAPODS_DISABLE_STATS'] = 'true'
 
 # THMR 的 file_picker 用于导出文本文件。

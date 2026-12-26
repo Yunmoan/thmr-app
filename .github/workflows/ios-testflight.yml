@@ -73,6 +73,7 @@ jobs:
         env:
           IOS_CERTIFICATE_BASE64: ${{ secrets.IOS_CERTIFICATE_BASE64 }}
           IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+          IOS_WIDGET_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_WIDGET_PROVISIONING_PROFILE_BASE64 }}
           IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
           IOS_APP_STORE_CONNECT_KEY_ID: ${{ secrets.IOS_APP_STORE_CONNECT_KEY_ID }}
           IOS_APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.IOS_APP_STORE_CONNECT_ISSUER_ID }}
@@ -97,6 +98,7 @@ jobs:
           CLIENT_VERSION: ${{ inputs.version }}
           IOS_VERSION: ${{ inputs.version }}
           IOS_BUILD_NUMBER: ${{ inputs.build_number }}
+          IOS_WIDGET_ENABLED: ${{ steps.signing.outputs.widget_enabled }}
           IOS_BUNDLE_ID: ${{ steps.signing.outputs.bundle_id }}
         run: bash tool/build_ios.sh --testflight
       - name: Upload the IPA to App Store Connect

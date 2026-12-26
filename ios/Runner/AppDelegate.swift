@@ -4,6 +4,8 @@ import UserNotifications
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  private let widgetBridge = WidgetBridge()
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -17,6 +19,7 @@ import UserNotifications
     guard let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "MobilePresentation") else {
       return
     }
+    widgetBridge.attach(registrar)
     // 注册 iOS 26 原生液态玻璃底栏与迷你播放条 PlatformView。
     registrar.register(
       LiquidGlassDockFactory(messenger: registrar.messenger()),
