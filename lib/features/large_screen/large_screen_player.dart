@@ -27,6 +27,7 @@ import 'large_screen_fluid_colors.dart';
 import 'large_screen_music_visual.dart';
 import 'large_screen_symbols.dart';
 import '../listen/widgets/channel_switcher.dart';
+import '../listen/widgets/sleep_timer_button.dart';
 
 final largeScreenThemeProvider =
     Provider.family<ThemeData, ThemeMode>((ref, mode) {
@@ -550,6 +551,7 @@ class _PlaybackControls extends ConsumerWidget {
                 : playing
                     ? Icons.pause_rounded
                     : Icons.play_arrow_rounded)),
+        if (!preview) const SleepTimerButton(),
         // @Aoralsfout：鼠标悬停时，滚轮用于调整音量。
         VolumeWheelControl(
           value: volume,

@@ -36,6 +36,7 @@ class PlayerPanelLayout extends StatelessWidget {
     required this.playback,
     required this.clock,
     required this.volume,
+    required this.sleepTimer,
     this.onCompactToggle,
     this.spectrum,
     this.error,
@@ -43,7 +44,7 @@ class PlayerPanelLayout extends StatelessWidget {
     this.quality,
   });
 
-  final Widget cover, header, actions, playback, clock, volume;
+  final Widget cover, header, actions, playback, clock, volume, sleepTimer;
   final Widget? spectrum, error, vote, quality;
   final VoidCallback? onCompactToggle;
 
@@ -119,6 +120,7 @@ class PlayerPanelLayout extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 4),
+                    sleepTimer,
                     SizedBox(width: 44, child: volume),
                   ]);
                 }
@@ -126,6 +128,7 @@ class PlayerPanelLayout extends StatelessWidget {
                   Expanded(child: playback),
                   const SizedBox(width: 12),
                   clock,
+                  sleepTimer,
                 ]);
                 if (box.maxWidth < 500) {
                   return Column(mainAxisSize: MainAxisSize.min, children: [

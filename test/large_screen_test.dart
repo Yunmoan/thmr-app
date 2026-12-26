@@ -79,6 +79,11 @@ class _Playback extends StateNotifier<PlaybackState>
   int toggles = 0;
 
   @override
+  void setSleepTimer(Duration duration) {
+    state = state.copyWith(sleepRemainingSec: duration.inSeconds);
+  }
+
+  @override
   Future<void> toggle(String? url) async {
     toggles++;
     state = state.copyWith(
@@ -1524,6 +1529,20 @@ void main() {
     expect(h.container.read(largeScreenProvider).active, isFalse);
     expect(h.container.read(miniPlayerProvider), isTrue);
     expect(h.playback.toggles, 0);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('大屏模式沿用当前倒计时，取消定时不打断收听', (tester) async {
+    final h = _Harness(tester);
+    await h.mount();
+    h.playback.setSleepTimer(const Duration(minutes: 15));
+    await h.change(true);
+    await tester.tap(find.byTooltip('定时关闭 · 剩余 15:00').hitTestable());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('取消定时'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('定时关闭').hitTestable(), findsOneWidget);
+    expect(h.playback.toggles, 0);
+    expect(h.playback.state.phase, PlaybackPhase.online);
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   testWidgets('idle controls hide, pointer and keyboard reveal them',

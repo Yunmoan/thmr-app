@@ -39,6 +39,12 @@ class _Playback extends StateNotifier<PlaybackState>
     implements PlaybackController {
   _Playback() : super(const PlaybackState());
   int toggles = 0;
+
+  @override
+  void setSleepTimer(Duration duration) {
+    state = state.copyWith(sleepRemainingSec: duration.inSeconds);
+  }
+
   @override
   Future<void> toggle(String? streamUrl) async {
     toggles++;
@@ -182,6 +188,47 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('小屏上可以预设、自定义、取消定时，且不会触发播放', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final playback = _Playback();
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        stationProvider.overrideWith((ref) => _Station()),
+        playbackProvider.overrideWith((ref) => playback),
+      ],
+      child: MaterialApp(
+        theme: ThmrTheme.light(),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: SizedBox(width: 320, child: NowPlayingPanel(status: status)),
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    Future<void> tap(Finder target) async {
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    await tap(find.byTooltip('定时关闭'));
+    await tap(find.text('30 分钟后停止播放'));
+    await tap(find.text('30:00'));
+    await tap(find.text('自定义时长…'));
+    await tester.enterText(find.byType(TextField), '181');
+    await tester.pump();
+    expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+        isNull);
+    await tester.enterText(find.byType(TextField), '7');
+    await tester.pump();
+    await tap(find.text('开始定时'));
+    await tap(find.text('07:00'));
+    await tap(find.text('取消定时'));
+    expect(find.byTooltip('定时关闭'), findsOneWidget);
+    expect(playback.toggles, 0);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('手机端操作可点击，音量弹层和码率选择保持可用', (tester) async {
     tester.view.physicalSize = const Size(375, 800);

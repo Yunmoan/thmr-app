@@ -49,6 +49,9 @@ class ChannelLoadingSkeleton extends StatelessWidget {
             SkeletonText(style: text.bodySmall, fraction: .55),
           ]),
           clock: const SkeletonBlock(height: 14, width: 44),
+          sleepTimer: const SizedBox.square(
+              dimension: 44,
+              child: Center(child: SkeletonBlock(height: 18, width: 18))),
           actions: TrackActionRow(
               compact: !wide,
               ratings: masked(TrackRatingButtons.placeholder()),
