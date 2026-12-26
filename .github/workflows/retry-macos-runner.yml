@@ -3,7 +3,7 @@ name: Retry macOS Runner
 
 on:
   workflow_run:
-    workflows: ['Build Clients', 'Build iOS']
+    workflows: ['Build Clients', 'Build iOS', 'Upload iOS to TestFlight']
     types: [completed]
   # GITHUB_TOKEN 触发的重跑结束后不会再次触发 workflow_run，
   # 因此通过定时巡检接力重试连续多次分配不到 runner 的任务。

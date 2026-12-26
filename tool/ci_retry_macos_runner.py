@@ -2,7 +2,7 @@
 """自动重试因 macOS 托管 runner 分配失败或失联而中断的 CI 工作流。
 
 仅重试满足全部条件的运行记录：
-1. 属于目标工作流（Build Clients / Build iOS）且处于最近时间窗口与最大重试次数内；
+1. 属于目标工作流（Build Clients / Build iOS / TestFlight）且处于最近时间窗口与最大重试次数内；
 2. 对应的 PR 仍处于打开状态且为最新提交，或对应分支/标签仍指向该提交；
 3. 所有失败/取消的任务均为 macOS runner 任务，且没有任何代码/构建/测试步骤失败；
 4. 失败原因确认为 runner 分配超时、排队超时或托管机失联（不重试用户手动取消或构建超时）。
@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 from collections.abc import Callable, Iterable
@@ -21,16 +22,19 @@ from typing import Any
 from urllib.parse import quote
 
 TARGET_WORKFLOW_NAMES = frozenset({'Build Clients', 'Build iOS'})
-TARGET_WORKFLOW_FILES = ('build.yml', 'ios.yml')
+TESTFLIGHT = 'ios-testflight.yml'
+TARGET_WORKFLOW_FILES = ('build.yml', 'ios.yml', TESTFLIGHT)
 RETRYABLE_RUN_CONCLUSIONS = frozenset({'failure', 'cancelled'})
 FAILED_JOB_CONCLUSIONS = frozenset({'failure', 'cancelled', 'timed_out'})
 
 # GitHub 托管 runner 分配失败、排队超时或宿主失联时的系统级注释关键词。
-RUNNER_INFRA_ERROR_PATTERNS = (
+QUEUE_ERRORS = (
     'not acquired by runner',
     'failed to acquire',
     'maximum queue time',
     'waiting for a runner',
+)
+RUNNER_INFRA_ERROR_PATTERNS = QUEUE_ERRORS + (
     'lost communication with the server',
     'runner has received a shutdown signal',
 )
@@ -56,13 +60,20 @@ def is_macos_job(job: dict[str, Any]) -> bool:
     )
 
 
-def has_runner_infra_annotation(annotations: Iterable[dict[str, Any]]) -> bool:
+def is_testflight(run: dict[str, Any]) -> bool:
+    # 上传任务的运行名称包含版本和构建号，使用工作流文件路径识别。
+    return run.get('path') == f'.github/workflows/{TESTFLIGHT}'
+
+
+def has_runner_infra_annotation(
+    annotations: Iterable[dict[str, Any]], patterns: tuple[str, ...] = RUNNER_INFRA_ERROR_PATTERNS,
+) -> bool:
     """检查 check-run 注释中是否包含托管 runner 分配失败或失联提示。"""
     for item in annotations:
         message = str(item.get('message') or '').lower()
         title = str(item.get('title') or '').lower()
         combined = f'{title}\n{message}'
-        if any(pattern in combined for pattern in RUNNER_INFRA_ERROR_PATTERNS):
+        if any(pattern in combined for pattern in patterns):
             return True
     return False
 
@@ -107,7 +118,14 @@ def evaluate_run_for_retry(
 ) -> tuple[bool, str]:
     """综合评估一次工作流运行是否应该调用 rerun-failed-jobs。"""
     name = run.get('name') or ''
-    if name not in TARGET_WORKFLOW_NAMES:
+    if is_testflight(run):
+        if run.get('event') != 'workflow_dispatch' or len(jobs) != 1:
+            return False, '上传工作流的触发方式或任务数量不符合预期'
+        job = jobs[0]
+        if (job.get('runner_name') or job.get('runner_id') or job.get('steps')
+                or not has_runner_infra_annotation(annotations_by_job.get(int(job['id']), []), QUEUE_ERRORS)):
+            return False, '仅重试明确未分配到运行器的上传，避免重复上传'
+    elif name not in TARGET_WORKFLOW_NAMES:
         return False, f'非目标工作流: {name}'
 
     if run.get('status') != 'completed':
@@ -225,10 +243,19 @@ def is_run_still_current(
     workflow_name = str(run.get('name') or '')
     run_id = int(run['id'])
 
-    if event == 'pull_request':
+    if event == 'pull_request' and not is_testflight(run):
         if open_pr_shas is not None and head_sha not in open_pr_shas:
             return False, f'PR 已关闭或已推送新提交 (head_sha={head_sha[:7]})'
         return True, '对应 PR 仍处于打开状态且为最新提交'
+
+    if is_testflight(run):
+        if event != 'workflow_dispatch' or not re.fullmatch(
+            r'v[0-9]+\.[0-9]+\.[0-9]+(?:\+[0-9]+(?:-testflight(?:\.[0-9]+)?)?)?', head_branch
+        ):
+            return False, '上传任务未使用发布标签'
+        if not head_sha or get_ref_sha(f'refs/tags/{head_branch}') != head_sha:
+            return False, '上传任务对应的标签已变化'
+        return True, '上传标签仍有效'
 
     if event == 'push':
         if not head_branch or not head_sha:
@@ -287,6 +314,7 @@ def process_runs(
             ref_sha_cache[ref] = client.get_ref_sha(ref)
         return ref_sha_cache[ref]
 
+    latest_upload = None
     retried = 0
     for run in runs:
         run_id = int(run['id'])
@@ -308,6 +336,14 @@ def process_runs(
         if not current_ok:
             print(f'跳过 {label}: {current_reason}')
             continue
+
+        if is_testflight(run):
+            # 单次触发和定时巡检都要检查后来是否已手动补传或发布更新版本。
+            if latest_upload is None:
+                latest_upload = max((int(r['id']) for r in client.list_recent_runs(TESTFLIGHT)), default=0)
+            if latest_upload != run_id:
+                print(f'跳过 {label}，无法确认为最新上传任务')
+                continue
 
         jobs = client.list_run_jobs(run_id, attempt)
         annotations_by_job: dict[int, list[dict[str, Any]]] = {}

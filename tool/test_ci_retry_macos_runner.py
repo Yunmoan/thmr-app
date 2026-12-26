@@ -6,6 +6,7 @@ from __future__ import annotations
 import unittest
 from datetime import datetime, timedelta, timezone
 from typing import Any
+from unittest.mock import Mock
 
 import ci_retry_macos_runner as retry_tool
 
@@ -43,6 +44,37 @@ def _make_job(**overrides: Any) -> dict[str, Any]:
 class RetryMacosRunnerTests(unittest.TestCase):
     def setUp(self) -> None:
         self.now = datetime(2026, 12, 22, 12, 0, 0, tzinfo=timezone.utc)
+
+    def test_testflight_only_retries_before_all_steps(self) -> None:
+        run = _make_run(name='TestFlight 0.2.4+18601', event='workflow_dispatch',
+                        path='.github/workflows/ios-testflight.yml', head_branch='v0.2.4')
+        queue = {5001: [{'message': 'The job was not acquired by Runner of type hosted'}]}
+        for job, annotations, expected in [
+            (_make_job(conclusion='cancelled'), queue, True),
+            (_make_job(), {}, False),
+            (_make_job(runner_name='runner'), queue, False),
+            (_make_job(steps=[{'name': 'Upload', 'conclusion': 'cancelled'}]), queue, False),
+            (_make_job(), {5001: [{'message': 'lost communication with the server'}]}, False),
+        ]:
+            with self.subTest(job=job):
+                result, _ = retry_tool.evaluate_run_for_retry(
+                    run, [job], annotations, now=self.now, max_attempts=10, max_age_hours=24)
+                self.assertEqual(result, expected)
+
+    def test_new_upload_or_changed_tag_blocks_old_upload_retry(self) -> None:
+        run = _make_run(name='TestFlight 0.2.4+18601', event='workflow_dispatch',
+                        path='.github/workflows/ios-testflight.yml', head_branch='v0.2.4')
+        for latest, sha, expected in [(1001, 'old', 0), (1002, run['head_sha'], 0),
+                                      (1001, run['head_sha'], 1)]:
+            client = Mock()
+            client.get_ref_sha.return_value = sha
+            client.list_recent_runs.return_value = [{'id': latest}]
+            client.list_run_jobs.return_value = [_make_job()]
+            client.list_job_annotations.return_value = [{'message': 'maximum queue time'}]
+            count = retry_tool.process_runs(client, [run], now=self.now, max_attempts=10,
+                                            max_age_hours=24, dry_run=False)
+            self.assertEqual(count, expected)
+            self.assertEqual(client.rerun_failed_jobs.call_count, expected)
 
     def test_retries_when_macos_runner_not_acquired(self) -> None:
         run = _make_run()
