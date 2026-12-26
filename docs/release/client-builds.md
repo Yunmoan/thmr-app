@@ -6,7 +6,7 @@
 
 版本优先取 `v` 标签，然后是手动构建的版本参数，最后取 [`pubspec.yaml`](../../pubspec.yaml)。CI 构建号使用 `run number × 100 + run attempt`。本地构建默认使用 `pubspec.yaml`，可以用 `--build-name` 和 `--build-number` 覆盖。版本解析规则见 [`resolve_version.py`](../../tool/resolve_version.py)。
 
-在 [`CHANGELOG.md`](../../CHANGELOG.md) 的 `## 版本号` 小节维护拟发布的更新说明。缺少对应段落时，CI 会在构建前停止。预发布版本可以使用同一数字版本的说明。发布页正文、`RELEASE_NOTES.md` 附件和签名清单中的 `notes` 都由这个文件生成。
+在 [`CHANGELOG.md`](../../CHANGELOG.md) 的 `## 版本号` 小节维护拟发布的更新说明。正式发布缺少对应段落时，CI 会在构建前停止。预览构建优先使用 `## 未发布` 中的内容，该段落缺失或为空时使用同一数字版本的说明。发布前将未发布内容移至目标版本号下。发布页正文、`RELEASE_NOTES.md` 附件和签名清单中的 `notes` 都由这个文件生成。
 
 ## 构建与发布
 

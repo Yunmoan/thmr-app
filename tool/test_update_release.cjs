@@ -116,3 +116,11 @@ test('release notes CLI selects the stable changelog section for a preview', t =
     { encoding: 'utf8' }).trim();
   assert.equal(notes, '- 修复 Windows 更新');
 });
+
+test('预览优先使用未发布内容，正式版仍严格匹配版本号', () => {
+  const log = '## 未发布\n- 本曲播完后停止\n## 0.2.4\n- 增加桌面组件\n';
+  assert.equal(releaseNotes('0.2.4', log, true), '- 本曲播完后停止');
+  assert.equal(releaseNotes('0.2.4', log), '- 增加桌面组件');
+  assert.throws(() => releaseNotes('0.2.5', log), /Add release notes/);
+  assert.equal(releaseNotes('0.2.4', log.replace('- 本曲播完后停止', ''), true), '- 增加桌面组件');
+});

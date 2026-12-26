@@ -64,7 +64,8 @@ jobs:
       - name: Check release notes before building platform packages
         env:
           RELEASE_VERSION: ${{ steps.version.outputs.version }}
-        run: node tool/update_release.cjs notes --version "$RELEASE_VERSION"
+          RELEASE_PREVIEW: ${{ steps.version.outputs.prerelease }}
+        run: node tool/update_release.cjs notes --version "$RELEASE_VERSION" --preview "$RELEASE_PREVIEW"
       - name: Require a pinned update key for official releases
         if: startsWith(github.ref, 'refs/tags/v')
         run: node -e 'if(Buffer.from(process.env.UPDATE_PUBLIC_KEY || "", "base64").length !== 32) throw new Error("Configure repository variable THMR_UPDATE_PUBLIC_KEY before tagging a release")'
@@ -441,7 +442,8 @@ jobs:
       - name: Prepare the release notes for GitHub and the update API
         env:
           RELEASE_VERSION: ${{ needs.validate.outputs.version }}
-        run: node tool/update_release.cjs notes --version "$RELEASE_VERSION" --output release/metadata/RELEASE_NOTES.md
+          RELEASE_PREVIEW: ${{ needs.validate.outputs.prerelease }}
+        run: node tool/update_release.cjs notes --version "$RELEASE_VERSION" --preview "$RELEASE_PREVIEW" --output release/metadata/RELEASE_NOTES.md
       - name: Sign the updater manifest
         if: ${{ !contains(needs.validate.outputs.version, '-') }}
         env:

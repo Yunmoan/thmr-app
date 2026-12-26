@@ -17,13 +17,19 @@ function publicBytes(key) {
   return crypto.createPublicKey(key).export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64');
 }
 
-function releaseNotes(version, changelog = fs.readFileSync(path.join(__dirname, '..', 'CHANGELOG.md'), 'utf8')) {
+function notesSection(version, changelog) {
   const lines = changelog.split(/\r?\n/);
   const start = lines.findIndex(line => line.trim() === `## ${version}` || line.trim() === `## [${version}]`);
-  if (start < 0) throw new Error(`Add release notes for ${version} to CHANGELOG.md before publishing`);
+  if (start < 0) return null;
   const rest = lines.slice(start + 1);
   const end = rest.findIndex(line => /^##\s/.test(line));
-  const notes = (end < 0 ? rest : rest.slice(0, end)).join('\n').trim();
+  return (end < 0 ? rest : rest.slice(0, end)).join('\n').trim();
+}
+
+function releaseNotes(version, changelog = fs.readFileSync(path.join(__dirname, '..', 'CHANGELOG.md'), 'utf8'), preview = false) {
+  // 主分支预览和正式版可能共用版本号。正式发布必须明确提供版本说明。
+  const notes = (preview && notesSection('未发布', changelog)) || notesSection(version, changelog);
+  if (notes === null) throw new Error(`Add release notes for ${version} to CHANGELOG.md before publishing`);
   if (!notes) throw new Error(`Release notes for ${version} are empty`);
   return notes;
 }
@@ -97,8 +103,7 @@ async function main() {
     fs.writeFileSync(opt.output, JSON.stringify(envelope, null, 2) + '\n');
     console.log(`Signed THMR manifest: ${opt.output}`);
   } else if (command === 'notes') {
-    // 预览构建沿用对应基础版本的用户可见更新说明。
-    const notes = releaseNotes((opt.version || '').split('-')[0]);
+    const notes = releaseNotes((opt.version || '').split('-')[0], undefined, opt.preview === 'true');
     if (opt.output) fs.writeFileSync(opt.output, notes + '\n');
     else console.log(notes);
   } else if (command === 'inspect') {
